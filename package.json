@@ -1,0 +1,10 @@
+{
+  "name": "dev-workflow-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lab project for mise, just, lefthook and Renovate",
+  "license": "MIT",
+  "devDependencies": {
+    "prettier": "3.10.2"
+  }
+}
