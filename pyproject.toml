@@ -1,0 +1,54 @@
+# Root of the uv workspace for the Python parts of the lab.
+# One lockfile (uv.lock), one virtualenv (.venv), several packages.
+[project]
+name = "dev-workflow-lab"
+version = "0.0.0"
+description = "Workspace root. Holds shared dev tooling; ships nothing."
+requires-python = ">=3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["apps/api", "packages/cli"]
+
+[tool.uv.sources]
+labapi = { workspace = true }
+labcli = { workspace = true }
+
+[dependency-groups]
+dev = [
+  "labapi",
+  "labcli",
+  "httpx>=0.28",
+  "mypy>=1.13",
+  "openapi-python-client>=0.24",
+  "pytest>=8.3",
+  "pytest-bdd>=8.1",
+  "ruff>=0.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["apps/api/tests", "packages/cli/tests"]
+# labapi.testing provides the database fixtures shared by both test suites.
+addopts = "-p labapi.testing -ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+# Generated code is not ours to format; force-exclude also applies to files passed explicitly
+# (which is how lefthook calls ruff on staged files).
+extend-exclude = ["packages/cli/src/labcli/_client"]
+force-exclude = true
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+strict = true
+files = ["apps/api/src", "apps/api/tests", "packages/cli/src", "packages/cli/tests"]
+
+[[tool.mypy.overrides]]
+module = "labcli._client.*"
+ignore_errors = true
