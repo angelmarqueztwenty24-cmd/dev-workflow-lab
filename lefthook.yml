@@ -1,11 +1,17 @@
 pre-commit:
   jobs:
-    - name: format
+    - name: format-web
       run: npx prettier --write {staged_files}
       glob:
         - "*.js"
         - "*.json"
         - "*.md"
+        - "*.yaml"
+        - "*.yml"
+      stage_fixed: true
+    - name: format-python
+      run: uv run ruff format {staged_files} && uv run ruff check --fix {staged_files}
+      glob: "*.py"
       stage_fixed: true
     - name: test
       run: just test

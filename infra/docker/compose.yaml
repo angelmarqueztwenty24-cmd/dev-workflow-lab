@@ -1,0 +1,27 @@
+# Local infrastructure for the labs. Start with: just db-up
+#
+# The host port defaults to 55432, not 5432, so it does not collide with a Postgres you
+# already run for other projects. Override with LAB_PG_PORT. Bound to 127.0.0.1 only.
+#
+# Dev-only credentials. Never reuse them anywhere that is reachable from a network.
+name: dev-workflow-lab
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: labdb
+    ports:
+      - "127.0.0.1:${LAB_PG_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d labdb"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

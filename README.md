@@ -1,40 +1,72 @@
 # dev-workflow-lab
 
-A small Node project that shows a clean dev workflow:
+A hands-on, turn-based learning repo. You clone it, work through one lab at a time, and report back what happened. Each lab is a branch, a pull request, and a tag.
 
-| Tool                                                | Job                                     | Config          |
-| --------------------------------------------------- | --------------------------------------- | --------------- |
-| [mise](https://mise.jdx.dev/)                       | Pins Node, just and lefthook; sets env  | `mise.toml`     |
-| [just](https://just.systems/man/en/)                | One name for every project command      | `justfile`      |
-| [lefthook](https://lefthook.dev/)                   | Runs checks on commit and push          | `lefthook.yml`  |
-| [Renovate](https://github.com/renovatebot/renovate) | Opens PRs when pinned versions go stale | `renovate.json` |
+## Roadmap
 
-## Quick start
+| Lab | Topic                                                         | Status  | Tag      |
+| --- | ------------------------------------------------------------- | ------- | -------- |
+| 00  | Toolchain: mise, just, lefthook, Renovate                     | done    | `lab-00` |
+| 01  | Contracts-first walking skeleton (Postgres RLS, API, CLI)     | in PR   | `lab-01` |
+| 02  | Access: roles, groups, ABAC, an OIDC identity provider        | planned |          |
+| 03  | Events and OLAP: outbox, Kafka, workers                       | planned |          |
+| 04  | BFF and web: GraphQL, TanStack Query, shadcn, msw, Playwright | planned |          |
+| 05  | Observability and the security pipeline                       | planned |          |
+| 06  | Terraform, Kubernetes, release signing                        | planned |          |
+| 07  | Tauri, browser extension, Go SSH                              | planned |          |
 
-1. Install mise and activate it in your shell: <https://mise.jdx.dev/getting-started.html>
-2. Then:
+## How to work through a lab
 
-```bash
-git clone <this-repo-url> && cd dev-workflow-lab
-mise trust        # mise asks before loading a config that can run code
-mise install      # Node, just and lefthook at the pinned versions
-mise lock         # optional: writes mise.lock with checksums; commit it
-just setup        # npm install + git hooks
-just              # list every recipe
-just ci           # what CI runs
+1. `git clone` the repo and `git checkout lab-01` (or the lab you are on).
+2. Read `docs/labs/NN-*.md`. It explains the concepts, then walks the code.
+3. Run the commands in it. Do the exercises.
+4. Report back using the template below.
+
+### Quick start (Lab 01)
+
+```sh
+mise install            # node, just, lefthook, uv
+just setup              # npm + python deps, git hooks
+just db-up              # Postgres in Docker (host port 55432)
+just migrate && just seed
+just test               # node tests + 47 python tests
+just api-dev            # API on http://127.0.0.1:8000/docs
 ```
 
-## Try the hooks
+Then in another terminal:
 
-- Commit a badly formatted file: the pre-commit hook formats and re-stages it.
-- Break the assertion in `src/greet.test.js`: the commit is blocked.
-- `git push` runs `just ci` first.
+```sh
+export LAB_USER_ID=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa   # alice
+uv run lab whoami
+uv run lab docs list
+```
 
-## Turn on Renovate
+### Report-back template
 
-Install the [Renovate GitHub app](https://github.com/apps/renovate) on this repository and merge its onboarding PR. Then pin an older Node on purpose (`mise use --pin node@24.0.0`, then `mise lock`) and wait for the update PR.
+```
+Lab: 01
+Ran: <commands>
+Worked: <what passed>
+Broke: <command + full error output>
+Confusing: <anything unclear>
+Exercises done: <which>
+```
 
-## Notes
+## Conventions
 
-- `mise.lock` is not committed yet because it is generated per platform. Run `mise lock` and commit it.
-- Windows without Git Bash or WSL: see <https://just.systems/man/en/shell.html>.
+- Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`). One lab = one branch `feat/lab-NN-...`.
+- Merge by pull request only. `main` is protected by a GitHub ruleset (PR required, `ci` check must pass, no force push or deletion, linear history). The definition is versioned in `.github/rulesets/protect-main.json`; import it under Settings > Rules > Rulesets. Rulesets are enforced on public repos, or private repos on a Team plan.
+- Tag each merged lab `lab-NN`.
+- Decisions go in `docs/adr/`.
+- Each lab marks tooling as **must** (the lab breaks without it) or **not necessary** (a choice you can swap).
+
+## Layout
+
+```
+apps/api            FastAPI service (labapi)
+packages/contracts  committed OpenAPI contract + client generator config
+packages/cli        `lab` command, built on the generated client
+db/                 SQL migrations and the users-matrix seed
+infra/docker        local Postgres via Compose
+docs/               lab guides, ADRs, import review
+```
