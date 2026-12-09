@@ -66,6 +66,11 @@ def _get(ctx: Ctx, run_as: Callable[..., Result], user: str, doc: str) -> None:
     ctx.result = run_as(user, "docs", "get", str(DOC_TITLES[doc]))
 
 
+@when(parsers.parse('{user} searches documents for "{text}"'))
+def _search(ctx: Ctx, run_as: Callable[..., Result], user: str, text: str) -> None:
+    ctx.result = run_as(user, "docs", "list", "--query", text)
+
+
 @when(parsers.parse('{user} renames document "{doc}" to "{title}"'))
 def _rename(ctx: Ctx, run_as: Callable[..., Result], user: str, doc: str, title: str) -> None:
     ctx.result = run_as(user, "docs", "update", str(DOC_TITLES[doc]), "--title", title)

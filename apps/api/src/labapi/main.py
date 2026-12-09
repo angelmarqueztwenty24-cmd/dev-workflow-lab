@@ -85,11 +85,16 @@ def me(session: CurrentSession) -> Me:
 def list_documents(
     session: CurrentSession,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    q: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
 ) -> list[Document]:
+    # position() is a plain substring test, so % and _ in q are literal (no LIKE escaping).
+    # RLS runs first: we only ever search rows this user is allowed to see.
     with session.transaction() as conn:
         rows = conn.execute(
-            f"SELECT {DOCUMENT_COLUMNS} FROM documents ORDER BY created_at DESC, id LIMIT %s",
-            (limit,),
+            f"SELECT {DOCUMENT_COLUMNS} FROM documents "
+            "WHERE %(q)s::text IS NULL OR position(lower(%(q)s) in lower(title)) > 0 "
+            "ORDER BY created_at DESC, id LIMIT %(limit)s",
+            {"q": q, "limit": limit},
         ).fetchall()
     return [Document.model_validate(r) for r in rows]
 

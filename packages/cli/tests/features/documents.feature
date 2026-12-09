@@ -62,3 +62,16 @@ Feature: Documents through the CLI
     Then the command succeeds
     When alice lists documents
     Then the output does not mention "Secret"
+
+  Scenario Outline: Searching only looks inside what you can see
+    When <user> searches documents for "<text>"
+    Then the command succeeds
+    And the output lists exactly "<titles>"
+
+    Examples:
+      | user  | text    | titles                 |
+      | alice | eng     | Eng retro, Eng roadmap |
+      | alice | ENG     | Eng retro, Eng roadmap |
+      | bob   | roadmap | Eng roadmap            |
+      | carol | eng     |                        |
+      | alice | %       |                        |
