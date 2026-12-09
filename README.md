@@ -55,7 +55,7 @@ Exercises done: <which>
 ## Conventions
 
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`). One lab = one branch `feat/lab-NN-...`.
-- Merge by pull request only. A branch rule requiring a PR and passing CI stands in for a protected branch.
+- Merge by pull request only. `main` is protected by a GitHub ruleset (PR required, `ci` check must pass, no force push or deletion, linear history). The definition is versioned in `.github/rulesets/protect-main.json`; import it under Settings > Rules > Rulesets. Rulesets are enforced on public repos, or private repos on a Team plan.
 - Tag each merged lab `lab-NN`.
 - Decisions go in `docs/adr/`.
 - Each lab marks tooling as **must** (the lab breaks without it) or **not necessary** (a choice you can swap).
