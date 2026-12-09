@@ -1,0 +1,5 @@
+# Generated or machine-owned files: never hand-format these
+packages/contracts/openapi.json
+packages/cli/src/labcli/_client
+uv.lock
+.venv

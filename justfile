@@ -2,10 +2,15 @@
 default:
     @just --list
 
+compose := "docker compose -f infra/docker/compose.yaml"
+
 # Install dependencies and git hooks
 setup:
     npm install
+    uv sync --all-packages
     lefthook install
+
+# --- Lab 00: the JS demo ----------------------------------------------------
 
 # Run the app, e.g. `just run Ada`
 run name="world":
@@ -14,14 +19,60 @@ run name="world":
 # Format all files in place
 fmt:
     npx prettier --write .
+    uv run ruff format .
 
 # Check formatting without changing files
 fmt-check:
     npx prettier --check .
+    uv run ruff format --check .
 
-# Run the test suite
+# --- Lab 01: database, API, contract, CLI -----------------------------------
+
+# Start local Postgres (needs Docker)
+db-up:
+    {{compose}} up -d --wait
+
+# Stop local Postgres (data is kept; add -v to wipe it)
+db-down:
+    {{compose}} down
+
+# Apply SQL migrations as the admin role
+migrate:
+    uv run python -m labapi.db_admin migrate db/migrations
+
+# Load the users matrix (alice, bob, carol, dave)
+seed:
+    uv run python -m labapi.db_admin seed db/seed/matrix.sql
+
+# Run the API with auto-reload
+api-dev:
+    uv run uvicorn labapi.main:app --reload
+
+# Regenerate packages/contracts/openapi.json from the code
+contract:
+    uv run python -m labapi.contract > packages/contracts/openapi.json.tmp
+    mv packages/contracts/openapi.json.tmp packages/contracts/openapi.json
+
+# Regenerate the CLI's API client from the contract
+gen-client:
+    uv run openapi-python-client generate --path packages/contracts/openapi.json --config packages/contracts/client-gen.yaml --output-path packages/cli/src/labcli/_client --overwrite --meta none
+
+# Auto-fix Python lint problems
+py-fix:
+    uv run ruff check --fix .
+    uv run ruff format .
+
+# Lint and type-check Python
+py-check:
+    uv run ruff check .
+    uv run mypy
+
+# --- Everything --------------------------------------------------------------
+
+# Run all tests (Python tests need Postgres: just db-up)
 test:
     node --test
+    uv run pytest
 
 # Everything CI runs
-ci: fmt-check test
+ci: fmt-check py-check test
