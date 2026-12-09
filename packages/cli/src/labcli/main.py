@@ -133,10 +133,15 @@ def whoami(ctx: typer.Context) -> None:
 def docs_list(
     ctx: typer.Context,
     limit: Annotated[int, typer.Option(min=1, max=200, help="Maximum documents to return.")] = 50,
+    query: Annotated[
+        str | None, typer.Option("--query", "-q", help="Only titles containing this text.")
+    ] = None,
 ) -> None:
     """List the documents you are allowed to see."""
     state: State = ctx.obj
-    response = list_documents.sync_detailed(client=_client(ctx), limit=limit)
+    response = list_documents.sync_detailed(
+        client=_client(ctx), limit=limit, q=query if query else UNSET
+    )
     parsed = response.parsed
     if int(response.status_code) != 200 or not isinstance(parsed, list):
         _fail(response)

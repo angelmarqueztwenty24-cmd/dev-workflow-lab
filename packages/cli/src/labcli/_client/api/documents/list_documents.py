@@ -19,6 +19,7 @@ from typing import cast
 def _get_kwargs(
     *,
     limit: int | Unset = 50,
+    q: None | str | Unset = UNSET,
 
 ) -> dict[str, Any]:
     
@@ -28,6 +29,13 @@ def _get_kwargs(
     params: dict[str, Any] = {}
 
     params["limit"] = limit
+
+    json_q: None | str | Unset
+    if isinstance(q, Unset):
+        json_q = UNSET
+    else:
+        json_q = q
+    params["q"] = json_q
 
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
@@ -90,12 +98,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     limit: int | Unset = 50,
+    q: None | str | Unset = UNSET,
 
 ) -> Response[ErrorDetail | HTTPValidationError | list[Document]]:
     """ List Documents
 
     Args:
         limit (int | Unset):  Default: 50.
+        q (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -108,6 +118,7 @@ def sync_detailed(
 
     kwargs = _get_kwargs(
         limit=limit,
+q=q,
 
     )
 
@@ -121,12 +132,14 @@ def sync(
     *,
     client: AuthenticatedClient,
     limit: int | Unset = 50,
+    q: None | str | Unset = UNSET,
 
 ) -> ErrorDetail | HTTPValidationError | list[Document] | None:
     """ List Documents
 
     Args:
         limit (int | Unset):  Default: 50.
+        q (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -140,6 +153,7 @@ def sync(
     return sync_detailed(
         client=client,
 limit=limit,
+q=q,
 
     ).parsed
 
@@ -147,12 +161,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     limit: int | Unset = 50,
+    q: None | str | Unset = UNSET,
 
 ) -> Response[ErrorDetail | HTTPValidationError | list[Document]]:
     """ List Documents
 
     Args:
         limit (int | Unset):  Default: 50.
+        q (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -165,6 +181,7 @@ async def asyncio_detailed(
 
     kwargs = _get_kwargs(
         limit=limit,
+q=q,
 
     )
 
@@ -178,12 +195,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     limit: int | Unset = 50,
+    q: None | str | Unset = UNSET,
 
 ) -> ErrorDetail | HTTPValidationError | list[Document] | None:
     """ List Documents
 
     Args:
         limit (int | Unset):  Default: 50.
+        q (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -197,5 +216,6 @@ async def asyncio(
     return (await asyncio_detailed(
         client=client,
 limit=limit,
+q=q,
 
     )).parsed
