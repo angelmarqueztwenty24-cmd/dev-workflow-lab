@@ -430,11 +430,9 @@ def test_viewer_cannot_share_an_existing_document_into_the_group(app_conninfo: s
             )
 ```
 
-Also add one row to each table in `packages/cli/tests/features/documents.feature`: `| erin  | Eng retro, Eng roadmap |` in the visibility table, and `| erin  | eng   | fails with "HTTP 403"  |` in the create-in-a-group table.
-
 ```sh
 just py-fix
-uv run pytest -q              # expect: exactly 2 failed (the two viewer tests)
+uv run pytest -q              # expect: exactly 2 failed (the two viewer tests), 53 passed
 ```
 
 Erin can read the group's documents (the visibility test passes) but the write policies do not know about roles yet.
@@ -484,6 +482,12 @@ CREATE POLICY documents_update ON documents
 ```
 
 Check:
+
+```sh
+uv run pytest -q              # expect: 55 passed
+```
+
+Now add the same rules at the CLI level: one row to each table in `packages/cli/tests/features/documents.feature`: `| erin  | Eng retro, Eng roadmap |` in the visibility table, and `| erin  | eng   | fails with "HTTP 403"  |` in the create-in-a-group table. (Add them now, not in step 3: a viewer creating in eng succeeds before the policy change, so they would add a third red test and blur the count.)
 
 ```sh
 just ci                       # expect: 57 passed, ruff and mypy clean
