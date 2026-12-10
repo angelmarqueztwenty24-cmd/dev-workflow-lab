@@ -59,8 +59,8 @@ gen-client:
 
 # Auto-fix Python lint problems
 py-fix:
-    uv run ruff check --fix .
     uv run ruff format .
+    uv run ruff check --fix .
 
 # Lint and type-check Python
 py-check:
