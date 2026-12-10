@@ -31,7 +31,9 @@ def test_me_lists_the_callers_groups(api_client: TestClient) -> None:
 
 
 def test_list_only_returns_visible_documents(api_client: TestClient) -> None:
-    titles = {d["title"] for d in api_client.get("/documents", headers=as_user("carol")).json()}
+    titles = {
+        d["title"] for d in api_client.get("/documents", headers=as_user("carol")).json()["items"]
+    }
     assert titles == {"Sales plan"}
 
 
@@ -100,7 +102,39 @@ def test_pooled_connection_never_leaks_identity(app_conninfo: str, seeded: None)
     """Pool of one: two requests are forced onto the same connection."""
     app = create_app(Settings(database_url=app_conninfo, pool_max_size=1))
     with TestClient(app) as client:
-        alice = client.get("/documents", headers=as_user("alice")).json()
-        dave = client.get("/documents", headers=as_user("dave")).json()
+        alice = client.get("/documents", headers=as_user("alice")).json()["items"]
+        dave = client.get("/documents", headers=as_user("dave")).json()["items"]
     assert len(alice) == 4
     assert dave == []
+
+
+def test_pages_cover_every_visible_document_exactly_once(api_client: TestClient) -> None:
+    # The seed inserts all documents in one statement, so created_at ties: the id tie-breaker
+    # is what makes the pages stable. Walk the pages with limit=1 to stress every boundary.
+    seen: list[str] = []
+    cursor: str | None = None
+    for _ in range(10):  # a guard so a broken cursor cannot loop forever
+        params: dict[str, str | int] = {"limit": 1}
+        if cursor:
+            params["after"] = cursor
+        page = api_client.get("/documents", params=params, headers=as_user("alice")).json()
+        seen += [d["title"] for d in page["items"]]
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    assert sorted(seen) == ["Alice draft", "Eng retro", "Eng roadmap", "Sales plan"]
+    assert len(seen) == len(set(seen))
+
+
+def test_cursor_does_not_widen_what_you_can_see(api_client: TestClient) -> None:
+    # A cursor is only a position. Carol using Alice's cursor still sees only her own rows.
+    alice = api_client.get("/documents", params={"limit": 1}, headers=as_user("alice")).json()
+    carol = api_client.get(
+        "/documents", params={"after": alice["next_cursor"]}, headers=as_user("carol")
+    ).json()
+    assert {d["title"] for d in carol["items"]} <= {"Sales plan"}
+
+
+def test_garbled_cursor_is_400(api_client: TestClient) -> None:
+    response = api_client.get("/documents", params={"after": "garbage"}, headers=as_user("alice"))
+    assert response.status_code == 400

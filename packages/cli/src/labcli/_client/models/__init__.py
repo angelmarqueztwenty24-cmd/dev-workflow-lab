@@ -2,6 +2,7 @@
 
 from .document import Document
 from .document_create import DocumentCreate
+from .document_page import DocumentPage
 from .document_update import DocumentUpdate
 from .error_detail import ErrorDetail
 from .group import Group
@@ -14,6 +15,7 @@ from .validation_error_context import ValidationErrorContext
 __all__ = (
     "Document",
     "DocumentCreate",
+    "DocumentPage",
     "DocumentUpdate",
     "ErrorDetail",
     "Group",
