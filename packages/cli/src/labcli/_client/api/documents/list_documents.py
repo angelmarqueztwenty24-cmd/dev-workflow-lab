@@ -8,7 +8,7 @@ from ...client import AuthenticatedClient, Client
 from ...types import Response, UNSET
 from ... import errors
 
-from ...models.document import Document
+from ...models.document_page import DocumentPage
 from ...models.error_detail import ErrorDetail
 from ...models.http_validation_error import HTTPValidationError
 from ...types import UNSET, Unset
@@ -20,6 +20,7 @@ def _get_kwargs(
     *,
     limit: int | Unset = 50,
     q: None | str | Unset = UNSET,
+    after: None | str | Unset = UNSET,
 
 ) -> dict[str, Any]:
     
@@ -37,6 +38,13 @@ def _get_kwargs(
         json_q = q
     params["q"] = json_q
 
+    json_after: None | str | Unset
+    if isinstance(after, Unset):
+        json_after = UNSET
+    else:
+        json_after = after
+    params["after"] = json_after
+
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -52,18 +60,20 @@ def _get_kwargs(
 
 
 
-def _parse_response(*, client: AuthenticatedClient | Client, response: httpx2.Response) -> ErrorDetail | HTTPValidationError | list[Document] | None:
+def _parse_response(*, client: AuthenticatedClient | Client, response: httpx2.Response) -> DocumentPage | ErrorDetail | HTTPValidationError | None:
     if response.status_code == 200:
-        response_200 = []
-        _response_200 = response.json()
-        for response_200_item_data in (_response_200):
-            response_200_item = Document.from_dict(response_200_item_data)
+        response_200 = DocumentPage.from_dict(response.json())
 
 
-
-            response_200.append(response_200_item)
 
         return response_200
+
+    if response.status_code == 400:
+        response_400 = ErrorDetail.from_dict(response.json())
+
+
+
+        return response_400
 
     if response.status_code == 401:
         response_401 = ErrorDetail.from_dict(response.json())
@@ -85,7 +95,7 @@ def _parse_response(*, client: AuthenticatedClient | Client, response: httpx2.Re
         return None
 
 
-def _build_response(*, client: AuthenticatedClient | Client, response: httpx2.Response) -> Response[ErrorDetail | HTTPValidationError | list[Document]]:
+def _build_response(*, client: AuthenticatedClient | Client, response: httpx2.Response) -> Response[DocumentPage | ErrorDetail | HTTPValidationError]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -99,26 +109,29 @@ def sync_detailed(
     client: AuthenticatedClient,
     limit: int | Unset = 50,
     q: None | str | Unset = UNSET,
+    after: None | str | Unset = UNSET,
 
-) -> Response[ErrorDetail | HTTPValidationError | list[Document]]:
+) -> Response[DocumentPage | ErrorDetail | HTTPValidationError]:
     """ List Documents
 
     Args:
         limit (int | Unset):  Default: 50.
         q (None | str | Unset):
+        after (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ErrorDetail | HTTPValidationError | list[Document]]
+        Response[DocumentPage | ErrorDetail | HTTPValidationError]
      """
 
 
     kwargs = _get_kwargs(
         limit=limit,
 q=q,
+after=after,
 
     )
 
@@ -133,20 +146,22 @@ def sync(
     client: AuthenticatedClient,
     limit: int | Unset = 50,
     q: None | str | Unset = UNSET,
+    after: None | str | Unset = UNSET,
 
-) -> ErrorDetail | HTTPValidationError | list[Document] | None:
+) -> DocumentPage | ErrorDetail | HTTPValidationError | None:
     """ List Documents
 
     Args:
         limit (int | Unset):  Default: 50.
         q (None | str | Unset):
+        after (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ErrorDetail | HTTPValidationError | list[Document]
+        DocumentPage | ErrorDetail | HTTPValidationError
      """
 
 
@@ -154,6 +169,7 @@ def sync(
         client=client,
 limit=limit,
 q=q,
+after=after,
 
     ).parsed
 
@@ -162,26 +178,29 @@ async def asyncio_detailed(
     client: AuthenticatedClient,
     limit: int | Unset = 50,
     q: None | str | Unset = UNSET,
+    after: None | str | Unset = UNSET,
 
-) -> Response[ErrorDetail | HTTPValidationError | list[Document]]:
+) -> Response[DocumentPage | ErrorDetail | HTTPValidationError]:
     """ List Documents
 
     Args:
         limit (int | Unset):  Default: 50.
         q (None | str | Unset):
+        after (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ErrorDetail | HTTPValidationError | list[Document]]
+        Response[DocumentPage | ErrorDetail | HTTPValidationError]
      """
 
 
     kwargs = _get_kwargs(
         limit=limit,
 q=q,
+after=after,
 
     )
 
@@ -196,20 +215,22 @@ async def asyncio(
     client: AuthenticatedClient,
     limit: int | Unset = 50,
     q: None | str | Unset = UNSET,
+    after: None | str | Unset = UNSET,
 
-) -> ErrorDetail | HTTPValidationError | list[Document] | None:
+) -> DocumentPage | ErrorDetail | HTTPValidationError | None:
     """ List Documents
 
     Args:
         limit (int | Unset):  Default: 50.
         q (None | str | Unset):
+        after (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ErrorDetail | HTTPValidationError | list[Document]
+        DocumentPage | ErrorDetail | HTTPValidationError
      """
 
 
@@ -217,5 +238,6 @@ async def asyncio(
         client=client,
 limit=limit,
 q=q,
+after=after,
 
     )).parsed

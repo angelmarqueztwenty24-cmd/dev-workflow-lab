@@ -5,8 +5,10 @@ for documents; Postgres decides which ones this caller may see. Authorization is
 the API has to remember to write on every route.
 """
 
+import base64
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -17,7 +19,16 @@ from psycopg import errors, sql
 
 from .config import Settings
 from .db import Conn, CurrentSession, open_pool
-from .models import Document, DocumentCreate, DocumentUpdate, ErrorDetail, Group, Health, Me
+from .models import (
+    Document,
+    DocumentCreate,
+    DocumentPage,
+    DocumentUpdate,
+    ErrorDetail,
+    Group,
+    Health,
+    Me,
+)
 
 DOCUMENT_COLUMNS = "id, owner_id, group_id, title, body, created_at, updated_at"
 
@@ -32,6 +43,7 @@ def _error(status_code: int, description: str) -> Responses:
     return {status_code: {"model": ErrorDetail, "description": description}}
 
 
+_BAD_REQUEST = _error(400, "Malformed cursor")
 _UNAUTHORIZED = _error(401, "Missing, malformed or unknown X-User-Id")
 _FORBIDDEN = _error(403, "Not allowed: visible to you, or a group you are not in")
 _NOT_FOUND = _error(404, "No such document, as far as the caller can see")
@@ -79,24 +91,50 @@ def me(session: CurrentSession) -> Me:
     return Me(user_id=session.user_id, groups=[Group.model_validate(r) for r in rows])
 
 
+def _encode_cursor(doc: Document) -> str:
+    """An opaque token for "everything after this document". Clients must not parse it."""
+    raw = f"{doc.created_at.isoformat()}|{doc.id}"
+    return base64.urlsafe_b64encode(raw.encode()).decode()
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, UUID]:
+    try:
+        text = base64.urlsafe_b64decode(cursor.encode()).decode()
+        created_at, doc_id = text.split("|")
+        return datetime.fromisoformat(created_at), UUID(doc_id)
+    except ValueError as exc:  # bad base64, bad utf-8, wrong shape, bad date and bad uuid
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Malformed cursor") from exc
+
+
 @router.get(
-    "/documents", response_model=list[Document], tags=["documents"], responses=_UNAUTHORIZED
+    "/documents",
+    response_model=DocumentPage,
+    tags=["documents"],
+    responses={**_UNAUTHORIZED, **_BAD_REQUEST},
 )
 def list_documents(
     session: CurrentSession,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     q: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
-) -> list[Document]:
-    # position() is a plain substring test, so % and _ in q are literal (no LIKE escaping).
-    # RLS runs first: we only ever search rows this user is allowed to see.
+    after: Annotated[str | None, Query(max_length=200)] = None,
+) -> DocumentPage:
+    # Keyset pagination: "give me the rows after (created_at, id) of the last row you saw".
+    # Both columns sort DESC, so one row-value comparison describes "after" exactly, and id
+    # breaks ties between rows created in the same instant. We ask for limit + 1 rows: the
+    # extra row only tells us whether another page exists.
+    cursor_at, cursor_id = _decode_cursor(after) if after else (None, None)
     with session.transaction() as conn:
         rows = conn.execute(
             f"SELECT {DOCUMENT_COLUMNS} FROM documents "
-            "WHERE %(q)s::text IS NULL OR position(lower(%(q)s) in lower(title)) > 0 "
-            "ORDER BY created_at DESC, id LIMIT %(limit)s",
-            {"q": q, "limit": limit},
+            "WHERE (%(q)s::text IS NULL OR position(lower(%(q)s) in lower(title)) > 0) "
+            "AND (%(at)s::timestamptz IS NULL "
+            "     OR (created_at, id) < (%(at)s::timestamptz, %(cid)s::uuid)) "
+            "ORDER BY created_at DESC, id DESC LIMIT %(limit)s",
+            {"q": q, "at": cursor_at, "cid": cursor_id, "limit": limit + 1},
         ).fetchall()
-    return [Document.model_validate(r) for r in rows]
+    docs = [Document.model_validate(r) for r in rows[:limit]]
+    more = len(rows) > limit
+    return DocumentPage(items=docs, next_cursor=_encode_cursor(docs[-1]) if more else None)
 
 
 @router.get(

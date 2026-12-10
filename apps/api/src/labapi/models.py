@@ -37,6 +37,13 @@ class Document(BaseModel):
     updated_at: datetime
 
 
+class DocumentPage(BaseModel):
+    """One page of results. next_cursor is None on the last page."""
+
+    items: list[Document]
+    next_cursor: str | None = None
+
+
 class DocumentCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     body: str = ""

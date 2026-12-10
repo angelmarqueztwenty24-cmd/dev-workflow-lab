@@ -75,3 +75,22 @@ Feature: Documents through the CLI
       | bob   | roadmap | Eng roadmap            |
       | carol | eng     |                        |
       | alice | %       |                        |
+
+  Scenario: Paging walks through every visible document exactly once
+    When alice lists documents with a page size of 3
+    Then the command succeeds
+    And the output lists exactly "Alice draft, Eng retro, Sales plan"
+    And the output offers a next page
+    When alice asks for the next page
+    Then the command succeeds
+    And the output lists exactly "Eng roadmap"
+    And the output offers no next page
+
+  Scenario: A page size that fits everything has no next page
+    When dave lists documents with a page size of 3
+    Then the command succeeds
+    And the output offers no next page
+
+  Scenario: A garbled cursor is rejected
+    When alice lists documents after the cursor "not-a-cursor"
+    Then the command fails with "HTTP 400"

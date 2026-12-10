@@ -28,6 +28,7 @@ from ._client.api.system import health
 from ._client.models import (
     Document,
     DocumentCreate,
+    DocumentPage,
     DocumentUpdate,
     ErrorDetail,
     HTTPValidationError,
@@ -136,20 +137,28 @@ def docs_list(
     query: Annotated[
         str | None, typer.Option("--query", "-q", help="Only titles containing this text.")
     ] = None,
+    after: Annotated[
+        str | None, typer.Option("--after", help="Cursor from a previous page's `next:` line.")
+    ] = None,
 ) -> None:
-    """List the documents you are allowed to see."""
+    """List the documents you are allowed to see, one page at a time."""
     state: State = ctx.obj
     response = list_documents.sync_detailed(
-        client=_client(ctx), limit=limit, q=query if query else UNSET
+        client=_client(ctx),
+        limit=limit,
+        q=query if query else UNSET,
+        after=after if after else UNSET,
     )
-    parsed = response.parsed
-    if int(response.status_code) != 200 or not isinstance(parsed, list):
+    page = response.parsed
+    if int(response.status_code) != 200 or not isinstance(page, DocumentPage):
         _fail(response)
     if state.as_json:
-        typer.echo(json.dumps([d.to_dict() for d in parsed], indent=2))
+        typer.echo(json.dumps(page.to_dict(), indent=2))
     else:
-        for doc in parsed:
+        for doc in page.items:
             _print_document(state, doc)
+        if isinstance(page.next_cursor, str):
+            typer.echo(f"next: {page.next_cursor}")
 
 
 @docs.command("get")

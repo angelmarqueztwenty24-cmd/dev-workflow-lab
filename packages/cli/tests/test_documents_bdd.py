@@ -20,6 +20,8 @@ DOC_TITLES = DOCS
 @dataclass
 class Ctx:
     result: Result | None = None
+    user: str = ""
+    page_size: int = 50
     runs: list[Result] = field(default_factory=list)
 
 
@@ -59,6 +61,42 @@ def _seeded(seeded: None) -> None:
 @when(parsers.parse("{user} lists documents"))
 def _list(ctx: Ctx, run_as: Callable[..., Result], user: str) -> None:
     ctx.result = run_as(user, "docs", "list")
+
+
+def _cursor_in(result: Result) -> str | None:
+    found = re.search(r"^next: (\S+)$", result.output, re.M)
+    return found.group(1) if found else None
+
+
+@when(parsers.parse("{user} lists documents with a page size of {size:d}"))
+def _first_page(ctx: Ctx, run_as: Callable[..., Result], user: str, size: int) -> None:
+    ctx.user, ctx.page_size = user, size
+    ctx.result = run_as(user, "docs", "list", "--limit", str(size))
+
+
+@when("alice asks for the next page")
+def _next_page(ctx: Ctx, run_as: Callable[..., Result]) -> None:
+    assert ctx.result is not None
+    cursor = _cursor_in(ctx.result)
+    assert cursor, ctx.result.output
+    ctx.result = run_as(ctx.user, "docs", "list", "--limit", str(ctx.page_size), "--after", cursor)
+
+
+@when(parsers.parse('{user} lists documents after the cursor "{cursor}"'))
+def _bad_cursor(ctx: Ctx, run_as: Callable[..., Result], user: str, cursor: str) -> None:
+    ctx.result = run_as(user, "docs", "list", "--after", cursor)
+
+
+@then("the output offers a next page")
+def _has_next(ctx: Ctx) -> None:
+    assert ctx.result is not None
+    assert _cursor_in(ctx.result), ctx.result.output
+
+
+@then("the output offers no next page")
+def _no_next(ctx: Ctx) -> None:
+    assert ctx.result is not None
+    assert _cursor_in(ctx.result) is None, ctx.result.output
 
 
 @when(parsers.parse('{user} gets document "{doc}"'))
