@@ -14,7 +14,7 @@ lab CLI -> generated client -> FastAPI -> Postgres (RLS)
 
 The API is not trusted to filter rows. Postgres decides what each user can see and change.
 
-- `ENABLE` plus `FORCE ROW LEVEL SECURITY` on `documents` and `memberships`. FORCE matters because table owners bypass RLS otherwise.
+- `ENABLE` plus `FORCE ROW LEVEL SECURITY` on `documents` and `memberships`. FORCE makes policies apply to the table owner too. In this repo the owner is a superuser, which bypasses RLS regardless, so FORCE is a second layer, not the main protection. The main protection is that the API connects as a non-owner role (exercise 1 shows this).
 - The API connects as `app_user`: not the owner, not superuser, not `BYPASSRLS`. Superusers always bypass RLS, so a test asserts `app_user` is none of those.
 - Identity is set per transaction: `set_config('app.user_id', <uuid>, true)`. The `true` makes it transaction-local, so a pooled connection cannot carry one user's identity to the next request.
 - `app_user_id()` returns NULL when nothing is set. Every policy compares against it, so no identity means no rows. It fails closed.
@@ -65,11 +65,13 @@ The same table drives the SQL tests, the API tests, and the CLI BDD scenarios.
 
 ## Exercises
 
-1. In `db/migrations/0001_init.sql` remove `FORCE ROW LEVEL SECURITY` from `documents`. Which test fails, and does it still fail when you connect as `app_user`? Why or why not?
+1. In `db/migrations/0001_init.sql` remove `FORCE ROW LEVEL SECURITY` from `documents`. Which test fails? (None. Work out why.) Then disable RLS entirely and count the failures.
 2. Change a policy to omit `WITH CHECK` on insert. Which test catches it?
 3. Add a `docs search` command TDD-style: write the `.feature` scenario first, watch it fail, then implement. (Honest note: Lab 01's tests were written after the code. Do this one the other way round.)
 4. Replace offset-style `limit` with keyset pagination (`created_at, id`).
 5. Add a `viewer` role to `memberships` that can read but not write.
+
+Step-by-step walkthroughs with exact commands and expected results are in [01-exercises.md](01-exercises.md).
 
 ## Not run here
 
