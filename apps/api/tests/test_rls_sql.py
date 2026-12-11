@@ -17,6 +17,7 @@ VISIBLE_TITLES = {
     "bob": {"Bob notes", "Eng retro", "Eng roadmap"},
     "carol": {"Sales plan"},
     "dave": set(),
+    "erin": {"Eng retro", "Eng roadmap"},
 }
 
 
@@ -142,3 +143,29 @@ def test_app_role_is_not_privileged(admin_conninfo: str) -> None:
             "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'app_user'"
         ).fetchone()
     assert row == (False, False)
+
+
+@pytest.mark.usefixtures("seeded")
+def test_viewer_cannot_create_in_the_group(app_conninfo: str) -> None:
+    with (
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+        as_user(app_conninfo, USERS["erin"]) as conn,
+    ):
+        conn.execute(
+            "INSERT INTO documents (owner_id, group_id, title) VALUES (%s, %s, 'sneaky')",
+            (USERS["erin"], GROUPS["eng"]),
+        )
+
+
+@pytest.mark.usefixtures("seeded")
+def test_viewer_cannot_share_an_existing_document_into_the_group(app_conninfo: str) -> None:
+    with as_user(app_conninfo, USERS["erin"]) as conn:
+        conn.execute(
+            "INSERT INTO documents (id, owner_id, title) VALUES (gen_random_uuid(), %s, 'mine')",
+            (USERS["erin"],),
+        )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(
+                "UPDATE documents SET group_id = %s WHERE owner_id = %s",
+                (GROUPS["eng"], USERS["erin"]),
+            )
