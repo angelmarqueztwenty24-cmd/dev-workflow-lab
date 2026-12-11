@@ -80,6 +80,6 @@ Docker Compose, `mise install`, the GitHub Actions workflow, and Renovate were w
 ## Report back
 
 - Did `just db-up && just migrate && just seed` work?
-- Did `just test` pass (47 Python tests plus the node test)?
+- Did `just test` pass (63 Python tests plus the node test)?
 - Did the first CI run on the PR pass?
 - Which exercise did you try, and what surprised you?

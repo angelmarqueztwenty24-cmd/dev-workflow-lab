@@ -7,7 +7,7 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 | Lab | Topic                                                         | Status  | Tag      |
 | --- | ------------------------------------------------------------- | ------- | -------- |
 | 00  | Toolchain: mise, just, lefthook, Renovate                     | done    | `lab-00` |
-| 01  | Contracts-first walking skeleton (Postgres RLS, API, CLI)     | in PR   | `lab-01` |
+| 01  | Contracts-first walking skeleton (Postgres RLS, API, CLI)     | done    | `lab-01` |
 | 02  | Access: roles, groups, ABAC, an OIDC identity provider        | planned |          |
 | 03  | Events and OLAP: outbox, Kafka, workers                       | planned |          |
 | 04  | BFF and web: GraphQL, TanStack Query, shadcn, msw, Playwright | planned |          |
@@ -29,7 +29,7 @@ mise install            # node, just, lefthook, uv
 just setup              # npm + python deps, git hooks
 just db-up              # Postgres in Docker (host port 55432)
 just migrate && just seed
-just test               # node tests + 47 python tests
+just test               # node tests + 63 python tests
 just api-dev            # API on http://127.0.0.1:8000/docs
 ```
 
