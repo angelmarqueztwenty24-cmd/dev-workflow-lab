@@ -16,6 +16,7 @@ Feature: Documents through the CLI
       | bob   | Bob notes, Eng retro, Eng roadmap           |
       | carol | Sales plan                                  |
       | dave  |                                             |
+      | erin  | Eng retro, Eng roadmap                      |
 
   Scenario Outline: Reading a document
     When <user> gets document "<doc>"
@@ -56,6 +57,7 @@ Feature: Documents through the CLI
       | alice | eng   | succeeds               |
       | bob   | sales | fails with "HTTP 403"  |
       | dave  | eng   | fails with "HTTP 403"  |
+      | erin  | eng   | fails with "HTTP 403"  |
 
   Scenario: A private document stays private
     When bob creates a private document titled "Secret"

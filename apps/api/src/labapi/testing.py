@@ -32,6 +32,7 @@ USERS: dict[str, UUID] = {
     "bob": UUID("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
     "carol": UUID("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
     "dave": UUID("dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
+    "erin": UUID("11111111-1111-4111-8111-111111111111"),
 }
 GROUPS: dict[str, UUID] = {
     "eng": UUID("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
