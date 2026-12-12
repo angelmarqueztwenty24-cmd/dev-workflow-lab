@@ -1,5 +1,8 @@
 """The API with real token authentication switched on (auth_mode = "oidc")."""
 
+import logging
+
+import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from labapi.config import Settings
@@ -66,3 +69,12 @@ def test_a_valid_token_for_a_user_not_in_the_directory_cannot_create(
     token = mint_token(signing_key, sub=UNKNOWN_USER)
     response = oidc_client.post("/documents", json={"title": "ghost"}, headers=bearer(token))
     assert response.status_code == 401
+
+
+def test_a_rejected_token_is_logged_at_warning_with_its_reason(
+    oidc_client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    # INFO is hidden by default, and this log line is the only place the reason appears.
+    with caplog.at_level(logging.WARNING, logger="labapi.auth"):
+        oidc_client.get("/me", headers=bearer("not.a.jwt"))
+    assert any("rejected token" in record.getMessage() for record in caplog.records)

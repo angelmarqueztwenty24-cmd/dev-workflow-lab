@@ -52,7 +52,7 @@ def oidc_authenticator(*, key_resolver: KeyResolver, issuer: str, audience: str)
             )
         except InvalidToken as exc:
             # The reason goes to the log. The caller only learns that the token was refused.
-            logger.info("rejected token: %s", exc)
+            logger.warning("rejected token: %s", exc)
             raise _unauthorized("Invalid or expired token") from None
 
     return authenticate
