@@ -18,6 +18,7 @@ from fastapi.routing import APIRoute
 from psycopg import errors, sql
 from psycopg.types.json import Jsonb
 
+from .auth import build_authenticator
 from .config import Settings
 from .db import Conn, CurrentSession, open_pool
 from .models import (
@@ -33,6 +34,7 @@ from .models import (
     ProvenanceEvent,
     ProvenanceEventCreate,
 )
+from .oidc import KeyResolver
 
 DOCUMENT_COLUMNS = "id, owner_id, group_id, title, body, created_at, updated_at"
 
@@ -48,7 +50,7 @@ def _error(status_code: int, description: str) -> Responses:
 
 
 _BAD_REQUEST = _error(400, "Malformed cursor")
-_UNAUTHORIZED = _error(401, "Missing, malformed or unknown X-User-Id")
+_UNAUTHORIZED = _error(401, "Missing, invalid or expired bearer token")
 _FORBIDDEN = _error(403, "Not allowed: visible to you, or a group you are not in")
 _NOT_FOUND = _error(404, "No such document, as far as the caller can see")
 _UNAVAILABLE = _error(503, "Database unavailable")
@@ -287,7 +289,9 @@ def _operation_id(route: APIRoute) -> str:
     return route.name
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, key_resolver: KeyResolver | None = None
+) -> FastAPI:
     settings = settings or Settings()
 
     @asynccontextmanager
@@ -305,6 +309,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
         generate_unique_id_function=_operation_id,
     )
+    app.state.authenticator = build_authenticator(settings, key_resolver)
     app.include_router(router)
     return app
 
