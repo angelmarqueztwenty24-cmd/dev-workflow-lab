@@ -83,7 +83,7 @@ def seeded(admin_conninfo: str) -> None:
 @pytest.fixture
 def api_client(app_conninfo: str, seeded: None) -> Iterator[TestClient]:
     """The real app, in-process, talking to the real (seeded) database as app_user."""
-    app = create_app(Settings(database_url=app_conninfo))
+    app = create_app(Settings(database_url=app_conninfo, auth_mode="dev-header"))
     with TestClient(app) as client:
         yield client
 
