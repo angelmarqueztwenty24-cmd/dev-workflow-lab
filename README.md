@@ -4,16 +4,17 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 
 ## Roadmap
 
-| Lab | Topic                                                         | Status  | Tag      |
-| --- | ------------------------------------------------------------- | ------- | -------- |
-| 00  | Toolchain: mise, just, lefthook, Renovate                     | done    | `lab-00` |
-| 01  | Contracts-first walking skeleton (Postgres RLS, API, CLI)     | done    | `lab-01` |
-| 02  | Access: roles, groups, ABAC, an OIDC identity provider        | planned |          |
-| 03  | Events and OLAP: outbox, Kafka, workers                       | planned |          |
-| 04  | BFF and web: GraphQL, TanStack Query, shadcn, msw, Playwright | planned |          |
-| 05  | Observability and the security pipeline                       | planned |          |
-| 06  | Terraform, Kubernetes, release signing                        | planned |          |
-| 07  | Tauri, browser extension, Go SSH                              | planned |          |
+| Lab  | Topic                                                         | Status  | Tag      |
+| ---- | ------------------------------------------------------------- | ------- | -------- |
+| 00   | Toolchain: mise, just, lefthook, Renovate                     | done    | `lab-00` |
+| 01   | Contracts-first walking skeleton (Postgres RLS, API, CLI)     | done    | `lab-01` |
+| 01.5 | Provenance of development (append-only log, trace ids)        | current | -        |
+| 02   | Access: roles, groups, ABAC, an OIDC identity provider        | planned |          |
+| 03   | Events and OLAP: outbox, Kafka, workers                       | planned |          |
+| 04   | BFF and web: GraphQL, TanStack Query, shadcn, msw, Playwright | planned |          |
+| 05   | Observability and the security pipeline                       | planned |          |
+| 06   | Terraform, Kubernetes, release signing                        | planned |          |
+| 07   | Tauri, browser extension, Go SSH                              | planned |          |
 
 ## How to work through a lab
 
