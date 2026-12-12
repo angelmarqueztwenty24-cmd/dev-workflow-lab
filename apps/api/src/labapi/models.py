@@ -1,10 +1,10 @@
 """Request and response shapes. These become the OpenAPI contract."""
 
 from datetime import datetime
-from typing import Literal, Self
+from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ErrorDetail(BaseModel):
@@ -59,3 +59,38 @@ class DocumentUpdate(BaseModel):
         if not self.model_fields_set:
             raise ValueError("provide at least one of: title, body")
         return self
+
+
+# These patterns repeat the CHECK constraints in db/migrations/0003_provenance.sql. The API
+# gives a friendly 422; the database stays the final authority if the two ever disagree.
+TRACE_ID_PATTERN = r"^trc_[a-z0-9_]{4,60}$"
+SHA_PATTERN = r"^[0-9a-f]{40}$"
+
+ProvenanceKind = Literal[
+    "run_started", "commit", "pr_opened", "review_approved", "ci_passed", "deployed"
+]
+
+
+class ProvenanceEventCreate(BaseModel):
+    """What a client may say about an event. Who recorded it is never in here."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    trace_id: str = Field(pattern=TRACE_ID_PATTERN)
+    kind: ProvenanceKind
+    task_id: str | None = Field(default=None, min_length=1, max_length=100)
+    base_sha: str | None = Field(default=None, pattern=SHA_PATTERN)
+    head_sha: str | None = Field(default=None, pattern=SHA_PATTERN)
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProvenanceEvent(BaseModel):
+    id: UUID
+    trace_id: str
+    task_id: str | None
+    kind: ProvenanceKind
+    actor_id: UUID
+    base_sha: str | None
+    head_sha: str | None
+    payload: dict[str, Any]
+    occurred_at: datetime
