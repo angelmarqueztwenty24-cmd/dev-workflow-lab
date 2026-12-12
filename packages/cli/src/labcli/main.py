@@ -9,7 +9,9 @@ terminal before any UI exists.
 """
 
 import json
+import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Any, NoReturn
 from uuid import UUID
 
@@ -24,6 +26,7 @@ from ._client.api.documents import (
     update_document,
 )
 from ._client.api.identity import me
+from ._client.api.provenance import list_events, record_event
 from ._client.api.system import health
 from ._client.models import (
     Document,
@@ -33,12 +36,19 @@ from ._client.models import (
     ErrorDetail,
     HTTPValidationError,
     Me,
+    ProvenanceEvent,
+    ProvenanceEventCreate,
+    ProvenanceEventCreateKind,
+    ProvenanceEventCreatePayload,
 )
 from ._client.types import UNSET, Response
+from .provenance import parse_trailers
 
 app = typer.Typer(help="Command-line client for the lab API.", no_args_is_help=True)
 docs = typer.Typer(help="Work with documents.", no_args_is_help=True)
 app.add_typer(docs, name="docs")
+prov = typer.Typer(help="Record and read the provenance log.", no_args_is_help=True)
+app.add_typer(prov, name="provenance")
 
 
 @dataclass(frozen=True)
@@ -210,3 +220,85 @@ def docs_delete(ctx: typer.Context, document_id: UUID) -> None:
     if int(response.status_code) != 204:
         _fail(response)
     typer.echo("deleted")
+
+
+def _git_commit(repo: Path, rev: str) -> tuple[str, str | None, str, str, str]:
+    """Read one commit with git itself: (sha, first parent, message, author, committer)."""
+    fmt = "%H%x00%P%x00%an%x00%cn%x00%B"
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repo), "log", "-1", f"--format={fmt}", rev],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError) as exc:
+        typer.echo(f"Error: cannot read commit {rev!r} in {repo}: {exc}", err=True)
+        raise typer.Exit(1) from None
+    sha, parents, author, committer, message = done.stdout.split("\x00", 4)
+    first_parent = parents.split()[0] if parents.strip() else None
+    return sha, first_parent, message, author, committer
+
+
+@prov.command("record-commit")
+def prov_record_commit(
+    ctx: typer.Context,
+    rev: Annotated[str, typer.Argument(help="Commit to record.")] = "HEAD",
+    repo: Annotated[Path, typer.Option(help="Path to the git repository.")] = Path("."),
+) -> None:
+    """Record a commit as a provenance event, using its Trace-ID and Task-ID trailers.
+
+    Git author and committer are stored as descriptive payload only. The actor of record is
+    whoever is authenticated to the API, because author names in git can be set to anything.
+    """
+    state: State = ctx.obj
+    sha, parent, message, author, committer = _git_commit(repo, rev)
+    trailers = parse_trailers(message)
+    trace_id = trailers.get("trace-id")
+    if not trace_id:
+        typer.echo(f"Error: commit {sha[:7]} has no Trace-ID trailer", err=True)
+        raise typer.Exit(1)
+    payload = ProvenanceEventCreate(
+        trace_id=trace_id,
+        kind=ProvenanceEventCreateKind.COMMIT,
+        head_sha=sha,
+        base_sha=parent if parent else UNSET,
+        task_id=trailers.get("task-id") or UNSET,
+        payload=ProvenanceEventCreatePayload.from_dict(
+            {
+                "subject": message.splitlines()[0] if message.strip() else "",
+                "git_author": author,
+                "git_committer": committer,
+            }
+        ),
+    )
+    response = record_event.sync_detailed(client=_client(ctx), body=payload)
+    if int(response.status_code) != 201 or not isinstance(response.parsed, ProvenanceEvent):
+        _fail(response)
+    if state.as_json:
+        typer.echo(json.dumps(response.parsed.to_dict(), indent=2))
+    else:
+        typer.echo(f"recorded commit {sha[:7]} in {trace_id}")
+
+
+@prov.command("trace")
+def prov_trace(ctx: typer.Context, trace_id: str) -> None:
+    """Show the timeline of one trace, oldest first."""
+    state: State = ctx.obj
+    response = list_events.sync_detailed(client=_client(ctx), trace_id=trace_id)
+    events = response.parsed
+    if int(response.status_code) != 200 or not isinstance(events, list):
+        _fail(response)
+    if state.as_json:
+        typer.echo(json.dumps([e.to_dict() for e in events], indent=2))
+        return
+    if not events:
+        typer.echo(f"no events for {trace_id}")
+        return
+    for event in events:
+        sha = event.head_sha[:7] if isinstance(event.head_sha, str) else "-"
+        task = event.task_id if isinstance(event.task_id, str) else "-"
+        typer.echo(
+            f"{event.occurred_at:%Y-%m-%d %H:%M:%S}  {event.kind.value:<16} "
+            f"{sha}  {task}  by {event.actor_id}"
+        )

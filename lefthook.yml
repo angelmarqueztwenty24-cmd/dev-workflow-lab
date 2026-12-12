@@ -1,3 +1,8 @@
+commit-msg:
+  jobs:
+    - name: stamp-trace-id
+      run: bash scripts/stamp-trace-id.sh {1}
+
 pre-commit:
   jobs:
     - name: format-web

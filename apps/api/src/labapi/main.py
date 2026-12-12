@@ -16,10 +16,12 @@ import psycopg
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.routing import APIRoute
 from psycopg import errors, sql
+from psycopg.types.json import Jsonb
 
 from .config import Settings
 from .db import Conn, CurrentSession, open_pool
 from .models import (
+    TRACE_ID_PATTERN,
     Document,
     DocumentCreate,
     DocumentPage,
@@ -28,6 +30,8 @@ from .models import (
     Group,
     Health,
     Me,
+    ProvenanceEvent,
+    ProvenanceEventCreate,
 )
 
 DOCUMENT_COLUMNS = "id, owner_id, group_id, title, body, created_at, updated_at"
@@ -218,6 +222,64 @@ def delete_document(document_id: UUID, session: CurrentSession) -> None:
         ).fetchone()
         if row is None:
             raise _forbidden_or_missing(conn, document_id)
+
+
+PROVENANCE_COLUMNS = (
+    "id, trace_id, task_id, kind, actor_id, base_sha, head_sha, payload, occurred_at"
+)
+
+
+@router.post(
+    "/provenance",
+    response_model=ProvenanceEvent,
+    status_code=status.HTTP_201_CREATED,
+    tags=["provenance"],
+    responses=_UNAUTHORIZED,
+)
+def record_event(payload: ProvenanceEventCreate, session: CurrentSession) -> ProvenanceEvent:
+    """Append one event to the provenance log. The actor is the authenticated caller."""
+    try:
+        with session.transaction() as conn:
+            row = conn.execute(
+                "INSERT INTO provenance_events "
+                "(trace_id, task_id, kind, actor_id, base_sha, head_sha, payload) "
+                f"VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING {PROVENANCE_COLUMNS}",
+                (
+                    payload.trace_id,
+                    payload.task_id,
+                    payload.kind,
+                    session.user_id,
+                    payload.base_sha,
+                    payload.head_sha,
+                    Jsonb(payload.payload),
+                ),
+            ).fetchone()
+    except errors.ForeignKeyViolation:
+        raise _unknown_user() from None
+    if row is None:
+        raise RuntimeError("INSERT ... RETURNING produced no row")
+    return ProvenanceEvent.model_validate(row)
+
+
+@router.get(
+    "/provenance",
+    response_model=list[ProvenanceEvent],
+    tags=["provenance"],
+    responses=_UNAUTHORIZED,
+)
+def list_events(
+    session: CurrentSession,
+    trace_id: Annotated[str, Query(pattern=TRACE_ID_PATTERN)],
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+) -> list[ProvenanceEvent]:
+    """The timeline of one trace, oldest first."""
+    with session.transaction() as conn:
+        rows = conn.execute(
+            f"SELECT {PROVENANCE_COLUMNS} FROM provenance_events WHERE trace_id = %s "
+            "ORDER BY occurred_at, id LIMIT %s",
+            (trace_id, limit),
+        ).fetchall()
+    return [ProvenanceEvent.model_validate(r) for r in rows]
 
 
 def _operation_id(route: APIRoute) -> str:
