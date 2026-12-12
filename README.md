@@ -4,17 +4,17 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 
 ## Roadmap
 
-| Lab  | Topic                                                         | Status  | Tag      |
-| ---- | ------------------------------------------------------------- | ------- | -------- |
-| 00   | Toolchain: mise, just, lefthook, Renovate                     | done    | `lab-00` |
-| 01   | Contracts-first walking skeleton (Postgres RLS, API, CLI)     | done    | `lab-01` |
-| 01.5 | Provenance of development (append-only log, trace ids)        | current | -        |
-| 02   | Access: roles, groups, ABAC, an OIDC identity provider        | planned |          |
-| 03   | Events and OLAP: outbox, Kafka, workers                       | planned |          |
-| 04   | BFF and web: GraphQL, TanStack Query, shadcn, msw, Playwright | planned |          |
-| 05   | Observability and the security pipeline                       | planned |          |
-| 06   | Terraform, Kubernetes, release signing                        | planned |          |
-| 07   | Tauri, browser extension, Go SSH                              | planned |          |
+| Lab  | Topic                                                         | Status  | Tag        |
+| ---- | ------------------------------------------------------------- | ------- | ---------- |
+| 00   | Toolchain: mise, just, lefthook, Renovate                     | done    | `lab-00`   |
+| 01   | Contracts-first walking skeleton (Postgres RLS, API, CLI)     | done    | `lab-01`   |
+| 01.5 | Provenance of development (append-only log, trace ids)        | done    | `lab-01-5` |
+| 02   | Access: roles, groups, ABAC, an OIDC identity provider        | current |            |
+| 03   | Events and OLAP: outbox, Kafka, workers                       | planned |            |
+| 04   | BFF and web: GraphQL, TanStack Query, shadcn, msw, Playwright | planned |            |
+| 05   | Observability and the security pipeline                       | planned |            |
+| 06   | Terraform, Kubernetes, release signing                        | planned |            |
+| 07   | Tauri, browser extension, Go SSH                              | planned |            |
 
 ## How to work through a lab
 
@@ -34,18 +34,26 @@ just test               # node tests + 63 python tests
 just api-dev            # API on http://127.0.0.1:8000/docs
 ```
 
-Then in another terminal:
+Then in another terminal. Since Lab 02 the API verifies real tokens, so start the identity
+provider first (`just idp-up`, heavy: a JVM) and sign in:
 
 ```sh
-export LAB_USER_ID=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa   # alice
+export LAB_TOKEN=$(just token alice)
 uv run lab whoami
 uv run lab docs list
+```
+
+Offline, without Keycloak, you can still run the API with the old forgeable header. Dev only:
+
+```sh
+LAB_AUTH_MODE=dev-header just api-dev
+LAB_USER_ID=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa uv run lab whoami   # alice
 ```
 
 ### Report-back template
 
 ```
-Lab: 01
+Lab: 02
 Ran: <commands>
 Worked: <what passed>
 Broke: <command + full error output>
