@@ -133,6 +133,9 @@ just api-dev                                  # leave running, new terminal for 
 export LAB_USER_ID=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa    # alice
 export LAB_TRACE_ID=trc_20261212_demo
 mkdir /tmp/prov-demo && cd /tmp/prov-demo && git init -q -b main
+# the demo repo is a separate repository, so it needs its own hook (lefthook only covers the lab repo)
+printf '#!/bin/sh\nexec bash <path-to-lab>/scripts/stamp-trace-id.sh "$1"\n' > .git/hooks/commit-msg
+chmod +x .git/hooks/commit-msg
 echo a > f && git add f && git commit -qm "feat: first"
 echo b > f && git commit -qam "feat: second
 
@@ -140,7 +143,7 @@ Task-ID: ENG-482"
 git log --format='%h %B'                      # both commits now end in Trace-ID: trc_20261212_demo
 ```
 
-If `lefthook install` was not run in the demo repo, copy the hook by hand: the demo repo is a different repository and has no hook until you install one (`printf '#!/bin/sh\nexec bash <path-to-lab>/scripts/stamp-trace-id.sh "$1"\n' > .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg`).
+Replace `<path-to-lab>` with your clone's absolute path. Timestamps are printed in UTC.
 
 ```sh
 cd <path-to-lab>
