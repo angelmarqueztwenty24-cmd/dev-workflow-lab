@@ -124,3 +124,19 @@ def mint_token(
     for name in omit:
         claims.pop(name, None)
     return jwt.encode(claims, "" if algorithm == "none" else key, algorithm=algorithm)
+
+
+@pytest.fixture
+def oidc_client(
+    app_conninfo: str, seeded: None, signing_key: rsa.RSAPrivateKey
+) -> Iterator[TestClient]:
+    """The real app with real token verification, trusting only the test signing key."""
+    settings = Settings(
+        database_url=app_conninfo,
+        auth_mode="oidc",
+        oidc_issuer=TEST_ISSUER,
+        oidc_audience=TEST_AUDIENCE,
+    )
+    app = create_app(settings, key_resolver=lambda _token: signing_key.public_key())
+    with TestClient(app) as client:
+        yield client

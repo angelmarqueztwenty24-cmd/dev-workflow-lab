@@ -1,30 +1,11 @@
 """The API with real token authentication switched on (auth_mode = "oidc")."""
 
-from collections.abc import Iterator
-
-import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from labapi.config import Settings
-from labapi.main import create_app
-from labapi.testing import TEST_AUDIENCE, TEST_ISSUER, USERS, mint_token
+from labapi.testing import USERS, mint_token
 
 UNKNOWN_USER = "99999999-9999-4999-8999-999999999999"
-
-
-@pytest.fixture
-def oidc_client(
-    app_conninfo: str, seeded: None, signing_key: rsa.RSAPrivateKey
-) -> Iterator[TestClient]:
-    settings = Settings(
-        database_url=app_conninfo,
-        auth_mode="oidc",
-        oidc_issuer=TEST_ISSUER,
-        oidc_audience=TEST_AUDIENCE,
-    )
-    app = create_app(settings, key_resolver=lambda _token: signing_key.public_key())
-    with TestClient(app) as client:
-        yield client
 
 
 def bearer(token: str) -> dict[str, str]:
