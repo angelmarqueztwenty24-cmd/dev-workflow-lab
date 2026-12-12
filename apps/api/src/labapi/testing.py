@@ -123,4 +123,4 @@ def mint_token(
     }
     for name in omit:
         claims.pop(name, None)
-    return jwt.encode(claims, None if algorithm == "none" else key, algorithm=algorithm)
+    return jwt.encode(claims, "" if algorithm == "none" else key, algorithm=algorithm)
