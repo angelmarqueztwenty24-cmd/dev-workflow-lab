@@ -104,6 +104,8 @@ git switch --detach 2486885
 uv run pytest -q          # GREEN: 118 passed
 ```
 
+**Test isolation (found by running this lab on a real machine).** The first version of these tests read the shell they ran in. With `LAB_USER_ID` exported (from Lab 01.5) and an old API still answering on port 8000, mutation M1 below failed 2 tests instead of 3: `test_a_rejected_token_is_a_readable_error` passed by accident, because the CLI fell back to the old identity and the live API returned the 401 the test was looking for. Unsetting `LAB_USER_ID` gave the expected 3 failed, 2 passed. `packages/cli/tests/conftest.py` now clears the `LAB_*` variables for every CLI test, so this no longer depends on your shell. If your M1 count at commit `2486885` is 2, check `env | grep LAB_` first; the fix is at the tip of the branch.
+
 `lab --token <jwt>` (or `LAB_TOKEN`) sends `Authorization: Bearer <jwt>`. `--user` still works against an API running in `dev-header` mode. Mutations in `packages/cli/src/labcli/main.py`: replace `if state.token:` with `if False:` (3 failed), or add `prefix=""` to `build_bearer_client` (1 failed: the `Bearer ` prefix disappears).
 
 ## Step 4: a 403 that tells the truth
