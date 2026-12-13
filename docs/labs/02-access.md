@@ -19,7 +19,7 @@ just db-up && just migrate && just test           # 94 passed
 git fetch origin feat/lab-02-access
 ```
 
-The branch has twelve commits: a decision record, then five **red** (tests only) and **green** (smallest change) pairs, then one small fix. Walk them with `git switch --detach <sha>`; `git switch main` returns you. Steps 1 to 5 need only Postgres. Keycloak is needed only in step 6.
+The branch has a decision record, five **red** (tests only) and **green** (smallest change) pairs, a small logging fix, a test-isolation fix, then the ports pair (red `c752a9a`, green `59d69c7`). Walk them with `git switch --detach <sha>`; `git switch main` returns you. Steps 1 to 5 need only Postgres. Keycloak is needed only in step 6.
 
 ## Concepts
 
@@ -136,7 +136,7 @@ In the red commit, one test originally passed for the wrong reason: "the provide
 
 Mutations: change the first `aaaaaaaa-...` id in `infra/keycloak/lab-realm.json` (1 failed), rename `oidc-audience-mapper` (1 failed), delete the `127.0.0.1:` prefix from the idp port mapping in `compose.yaml` (2 failed). Removing `-f` from `curl` in `get-token.sh` fails nothing: a 401 then yields an empty body and the next pipeline step fails anyway. `-f` just makes the error clearer.
 
-One more commit, `9c54542`, makes rejected tokens log at WARNING (INFO is hidden by default, and that line is the only place the rejection reason appears). `uv run pytest -q` at the tip of the branch: **131 passed**.
+One more commit, `9c54542`, makes rejected tokens log at WARNING (INFO is hidden by default, and that line is the only place the rejection reason appears). Two more commits follow: `fdd8a55` isolates the CLI tests from your shell (see the note under step 3) and the ports commits described below. `uv run pytest -q` at the tip of the branch: **138 passed**.
 
 ## Ports: move this repo into its own block (between steps 5 and 6)
 
@@ -271,4 +271,4 @@ Stop the IdP when you are done: `just idp-down`.
 
 ## Report back
 
-Paste: the red and green counts for each of steps 1 to 5 (and 131 at the tip), the mutation results that differ from the tables above, the decoded token claims from step 6, the output of the `erin` 403, the two `curl` lines, and anything in Troubleshooting you hit. If `just idp-up` fails, paste the last 30 lines of `docker compose -p dev-workflow-lab logs idp`.
+Paste: the red and green counts for each of steps 1 to 5 (and 138 at the tip), the mutation results that differ from the tables above, the decoded token claims from step 6, the output of the `erin` 403, the two `curl` lines, and anything in Troubleshooting you hit. If `just idp-up` fails, paste the last 30 lines of `docker compose -p dev-workflow-lab logs idp`.
