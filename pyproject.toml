@@ -30,7 +30,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["apps/api/tests", "packages/cli/tests"]
+testpaths = ["apps/api/tests", "packages/cli/tests", "packages/warehouse/tests"]
 # labapi.testing provides the database fixtures shared by both test suites.
 addopts = "-p labapi.testing -ra"
 
