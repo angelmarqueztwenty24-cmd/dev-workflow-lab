@@ -18,8 +18,9 @@ from fastapi.routing import APIRoute
 from psycopg import errors, sql
 from psycopg.types.json import Jsonb
 
+from .auth import build_authenticator
 from .config import Settings
-from .db import Conn, CurrentSession, open_pool
+from .db import Conn, CurrentSession, Session, open_pool
 from .models import (
     TRACE_ID_PATTERN,
     Document,
@@ -33,6 +34,7 @@ from .models import (
     ProvenanceEvent,
     ProvenanceEventCreate,
 )
+from .oidc import KeyResolver
 
 DOCUMENT_COLUMNS = "id, owner_id, group_id, title, body, created_at, updated_at"
 
@@ -48,7 +50,7 @@ def _error(status_code: int, description: str) -> Responses:
 
 
 _BAD_REQUEST = _error(400, "Malformed cursor")
-_UNAUTHORIZED = _error(401, "Missing, malformed or unknown X-User-Id")
+_UNAUTHORIZED = _error(401, "Missing, invalid or expired bearer token")
 _FORBIDDEN = _error(403, "Not allowed: visible to you, or a group you are not in")
 _NOT_FOUND = _error(404, "No such document, as far as the caller can see")
 _UNAVAILABLE = _error(503, "Database unavailable")
@@ -82,6 +84,23 @@ def health(request: Request) -> Health:
     except psycopg.Error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Database unavailable") from None
     return Health(status="ok")
+
+
+def _cannot_write_to_group(session: Session, group_id: UUID | None) -> HTTPException:
+    """Pick the right 403 message. Only runs on the error path, so the extra query is free.
+
+    memberships is filtered by RLS to the caller's own rows, so this can only ever see the
+    caller's own role, never anyone else's.
+    """
+    with session.transaction() as conn:
+        row = conn.execute(
+            "SELECT role FROM memberships WHERE group_id = %s", (group_id,)
+        ).fetchone()
+    if row is not None and row["role"] == "viewer":
+        return HTTPException(
+            status.HTTP_403_FORBIDDEN, "Your role in that group is read-only (viewer)"
+        )
+    return HTTPException(status.HTTP_403_FORBIDDEN, "You are not a member of that group")
 
 
 @router.get("/me", response_model=Me, tags=["identity"], responses=_UNAUTHORIZED)
@@ -173,10 +192,9 @@ def create_document(payload: DocumentCreate, session: CurrentSession) -> Documen
                 (session.user_id, payload.group_id, payload.title, payload.body),
             ).fetchone()
     except errors.InsufficientPrivilege:
-        # Row-level security rejected the new row: the caller is not a member of that group.
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "You are not a member of that group"
-        ) from None
+        # Row-level security rejected the new row. Two different causes need two messages:
+        # a viewer can see the group but not write to it; a non-member cannot do either.
+        raise _cannot_write_to_group(session, payload.group_id) from None
     except errors.ForeignKeyViolation:
         # The only foreign key RLS lets us reach is owner_id: the user is not in the directory.
         raise _unknown_user() from None
@@ -287,7 +305,9 @@ def _operation_id(route: APIRoute) -> str:
     return route.name
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, key_resolver: KeyResolver | None = None
+) -> FastAPI:
     settings = settings or Settings()
 
     @asynccontextmanager
@@ -305,6 +325,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
         generate_unique_id_function=_operation_id,
     )
+    app.state.authenticator = build_authenticator(settings, key_resolver)
     app.include_router(router)
     return app
 

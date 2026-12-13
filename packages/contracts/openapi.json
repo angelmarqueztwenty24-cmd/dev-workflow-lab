@@ -427,11 +427,10 @@
       }
     },
     "securitySchemes": {
-      "UserIdHeader": {
-        "description": "Lab-only identity. Replaced by an OIDC bearer token in Lab 02.",
-        "in": "header",
-        "name": "X-User-Id",
-        "type": "apiKey"
+      "OidcBearer": {
+        "description": "Access token issued by the OIDC identity provider (Keycloak in the labs).",
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
@@ -523,7 +522,7 @@
                 }
               }
             },
-            "description": "Missing, malformed or unknown X-User-Id"
+            "description": "Missing, invalid or expired bearer token"
           },
           "422": {
             "content": {
@@ -538,7 +537,7 @@
         },
         "security": [
           {
-            "UserIdHeader": []
+            "OidcBearer": []
           }
         ],
         "summary": "List Documents",
@@ -577,7 +576,7 @@
                 }
               }
             },
-            "description": "Missing, malformed or unknown X-User-Id"
+            "description": "Missing, invalid or expired bearer token"
           },
           "403": {
             "content": {
@@ -602,7 +601,7 @@
         },
         "security": [
           {
-            "UserIdHeader": []
+            "OidcBearer": []
           }
         ],
         "summary": "Create Document",
@@ -638,7 +637,7 @@
                 }
               }
             },
-            "description": "Missing, malformed or unknown X-User-Id"
+            "description": "Missing, invalid or expired bearer token"
           },
           "403": {
             "content": {
@@ -673,7 +672,7 @@
         },
         "security": [
           {
-            "UserIdHeader": []
+            "OidcBearer": []
           }
         ],
         "summary": "Delete Document",
@@ -714,7 +713,7 @@
                 }
               }
             },
-            "description": "Missing, malformed or unknown X-User-Id"
+            "description": "Missing, invalid or expired bearer token"
           },
           "404": {
             "content": {
@@ -739,7 +738,7 @@
         },
         "security": [
           {
-            "UserIdHeader": []
+            "OidcBearer": []
           }
         ],
         "summary": "Get Document",
@@ -790,7 +789,7 @@
                 }
               }
             },
-            "description": "Missing, malformed or unknown X-User-Id"
+            "description": "Missing, invalid or expired bearer token"
           },
           "403": {
             "content": {
@@ -825,7 +824,7 @@
         },
         "security": [
           {
-            "UserIdHeader": []
+            "OidcBearer": []
           }
         ],
         "summary": "Update Document",
@@ -887,12 +886,12 @@
                 }
               }
             },
-            "description": "Missing, malformed or unknown X-User-Id"
+            "description": "Missing, invalid or expired bearer token"
           }
         },
         "security": [
           {
-            "UserIdHeader": []
+            "OidcBearer": []
           }
         ],
         "summary": "Me",
@@ -952,7 +951,7 @@
                 }
               }
             },
-            "description": "Missing, malformed or unknown X-User-Id"
+            "description": "Missing, invalid or expired bearer token"
           },
           "422": {
             "content": {
@@ -967,7 +966,7 @@
         },
         "security": [
           {
-            "UserIdHeader": []
+            "OidcBearer": []
           }
         ],
         "summary": "List Events",
@@ -1007,7 +1006,7 @@
                 }
               }
             },
-            "description": "Missing, malformed or unknown X-User-Id"
+            "description": "Missing, invalid or expired bearer token"
           },
           "422": {
             "content": {
@@ -1022,7 +1021,7 @@
         },
         "security": [
           {
-            "UserIdHeader": []
+            "OidcBearer": []
           }
         ],
         "summary": "Record Event",

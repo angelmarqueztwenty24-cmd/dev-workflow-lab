@@ -100,7 +100,7 @@ def test_delete_distinguishes_owner_member_and_stranger(api_client: TestClient) 
 
 def test_pooled_connection_never_leaks_identity(app_conninfo: str, seeded: None) -> None:
     """Pool of one: two requests are forced onto the same connection."""
-    app = create_app(Settings(database_url=app_conninfo, pool_max_size=1))
+    app = create_app(Settings(database_url=app_conninfo, pool_max_size=1, auth_mode="dev-header"))
     with TestClient(app) as client:
         alice = client.get("/documents", headers=as_user("alice")).json()["items"]
         dave = client.get("/documents", headers=as_user("dave")).json()["items"]

@@ -9,12 +9,16 @@ The tests never touch your dev database. They drop and recreate a database named
 """
 
 import os
+import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
+import jwt
 import psycopg
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from psycopg.conninfo import make_conninfo
 
@@ -79,6 +83,60 @@ def seeded(admin_conninfo: str) -> None:
 @pytest.fixture
 def api_client(app_conninfo: str, seeded: None) -> Iterator[TestClient]:
     """The real app, in-process, talking to the real (seeded) database as app_user."""
-    app = create_app(Settings(database_url=app_conninfo))
+    app = create_app(Settings(database_url=app_conninfo, auth_mode="dev-header"))
+    with TestClient(app) as client:
+        yield client
+
+
+# --- Tokens ------------------------------------------------------------------------------
+# Tests mint their own signed tokens, so token validation is tested without any identity
+# provider running. A real provider (Keycloak, Lab 02) is only needed for the manual run.
+
+TEST_ISSUER = "http://idp.test/realms/lab"
+TEST_AUDIENCE = "lab-api"
+
+
+@pytest.fixture(scope="session")
+def signing_key() -> rsa.RSAPrivateKey:
+    """One throwaway RSA key pair for the whole test session."""
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def mint_token(
+    key: Any,
+    *,
+    sub: str | None = str(USERS["alice"]),
+    issuer: str = TEST_ISSUER,
+    audience: str = TEST_AUDIENCE,
+    expires_in: int = 300,
+    algorithm: str = "RS256",
+    omit: tuple[str, ...] = (),
+) -> str:
+    """Build a signed JWT. `omit` drops claims, to test that required ones are enforced."""
+    now = int(time.time())
+    claims: dict[str, Any] = {
+        "sub": sub,
+        "iss": issuer,
+        "aud": audience,
+        "iat": now,
+        "exp": now + expires_in,
+    }
+    for name in omit:
+        claims.pop(name, None)
+    return jwt.encode(claims, "" if algorithm == "none" else key, algorithm=algorithm)
+
+
+@pytest.fixture
+def oidc_client(
+    app_conninfo: str, seeded: None, signing_key: rsa.RSAPrivateKey
+) -> Iterator[TestClient]:
+    """The real app with real token verification, trusting only the test signing key."""
+    settings = Settings(
+        database_url=app_conninfo,
+        auth_mode="oidc",
+        oidc_issuer=TEST_ISSUER,
+        oidc_audience=TEST_AUDIENCE,
+    )
+    app = create_app(settings, key_resolver=lambda _token: signing_key.public_key())
     with TestClient(app) as client:
         yield client

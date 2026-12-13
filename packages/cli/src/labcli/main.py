@@ -56,6 +56,7 @@ class State:
     api_url: str
     user: str | None
     as_json: bool
+    token: str | None = None
 
 
 def build_client(api_url: str, user: str | None) -> AuthenticatedClient:
@@ -72,25 +73,41 @@ def build_client(api_url: str, user: str | None) -> AuthenticatedClient:
     )
 
 
+def build_bearer_client(api_url: str, token: str) -> AuthenticatedClient:
+    """A client that sends `Authorization: Bearer <token>`, the real way to sign in."""
+    return AuthenticatedClient(base_url=api_url, token=token)
+
+
 @app.callback()
 def main(
     ctx: typer.Context,
     api_url: Annotated[
         str, typer.Option(envvar="LAB_API_URL", help="Base URL of the lab API.")
-    ] = "http://127.0.0.1:8000",
+    ] = "http://127.0.0.1:47101",
+    token: Annotated[
+        str | None,
+        typer.Option(envvar="LAB_TOKEN", help="Access token from the identity provider."),
+    ] = None,
     user: Annotated[
         str | None,
-        typer.Option(envvar="LAB_USER_ID", help="Your user id (lab-only identity header)."),
+        typer.Option(
+            envvar="LAB_USER_ID", help="Dev only: user id for an API running in dev-header mode."
+        ),
     ] = None,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON instead of text.")] = False,
 ) -> None:
-    ctx.obj = State(api_url=api_url, user=user, as_json=as_json)
+    ctx.obj = State(api_url=api_url, user=user, as_json=as_json, token=token or None)
 
 
 def _client(ctx: typer.Context, *, needs_user: bool = True) -> AuthenticatedClient:
     state: State = ctx.obj
+    if state.token:
+        return build_bearer_client(state.api_url, state.token)
     if needs_user and not state.user:
-        typer.echo("Error: provide your identity with --user or LAB_USER_ID", err=True)
+        typer.echo(
+            "Error: sign in with --token (or LAB_TOKEN); for a dev-header API use --user",
+            err=True,
+        )
         raise typer.Exit(2)
     return build_client(state.api_url, state.user)
 

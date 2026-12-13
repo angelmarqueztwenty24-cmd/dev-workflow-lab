@@ -44,9 +44,30 @@ migrate:
 seed:
     uv run python -m labapi.db_admin seed db/seed/matrix.sql
 
+# Show the ports this repo owns and whether anything is listening on them
+ports:
+    @grep -v '^#' infra/ports.env
+    @echo "listening in 47100-47199:"
+    @lsof -nP -iTCP:47100-47199 -sTCP:LISTEN || echo "  (nothing)"
+
+# --- Lab 02: identity provider ------------------------------------------------
+
+# Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)
+idp-up:
+    {{compose}} --profile idp up -d idp
+    bash scripts/wait-for-idp.sh
+
+# Stop and remove the identity provider container
+idp-down:
+    {{compose}} --profile idp rm -sf idp
+
+# Print an access token for a lab user: export LAB_TOKEN=$(just token alice)
+token user:
+    @bash scripts/get-token.sh {{user}}
+
 # Run the API with auto-reload
 api-dev:
-    uv run uvicorn labapi.main:app --reload
+    uv run uvicorn labapi.main:app --reload --port 47101
 
 # Regenerate packages/contracts/openapi.json from the code
 contract:

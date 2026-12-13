@@ -14,7 +14,7 @@ from pathlib import Path
 import psycopg
 
 # Matches infra/docker/compose.yaml. Dev-only credentials.
-DEFAULT_ADMIN_URL = "postgresql://postgres:postgres@127.0.0.1:55432/labdb"
+DEFAULT_ADMIN_URL = "postgresql://postgres:postgres@127.0.0.1:47102/labdb"
 
 # Arbitrary constant. Holding this advisory lock serializes two migrators started at once.
 _LOCK_ID = 7_272_001
