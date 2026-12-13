@@ -38,7 +38,7 @@ def test_the_issuer_setting_names_this_realm(realm: dict[str, Any]) -> None:
 def test_the_issuer_port_is_the_one_compose_publishes() -> None:
     port = re.search(r":(\d+)/realms/", DEFAULT_OIDC_ISSUER)
     assert port is not None
-    assert f"127.0.0.1:{port.group(1)}:8080" in COMPOSE_FILE.read_text()
+    assert f"127.0.0.1:${{LAB_IDP_PORT:-{port.group(1)}}}:8080" in COMPOSE_FILE.read_text()
 
 
 def test_the_idp_is_opt_in_and_bound_to_localhost() -> None:
