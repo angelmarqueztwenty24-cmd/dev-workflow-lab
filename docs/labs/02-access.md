@@ -181,7 +181,7 @@ What needs a restart, and what does not:
 
 ## Step 6: run it for real (this is the first live run)
 
-> **Honest limit.** Everything above was verified in a sandbox with no Docker daemon, so Keycloak itself has never been started from this repo. The token logic, the API, the CLI, the contract, the realm file's consistency and the scripts are all tested. The items below are **unverified until you run them**: that the image tag `quay.io/keycloak/keycloak:26.0` pulls, that the realm import keeps the user ids we set, that the audience mapper lands `lab-api` in `aud`, and the `KC_BOOTSTRAP_ADMIN_*` variable names. Report exactly what you see. A failure here is useful information, not a lab failure.
+> **Verified on a real machine.** Run on a Mac with Docker: the image tag `quay.io/keycloak/keycloak:26.0` pulls and starts, the realm import works, Keycloak keeps the user ids we set (`sub` equals `users.id`), the audience mapper puts `lab-api` in `aud`, the password grant returns a token, and the issuer is exactly `http://127.0.0.1:47103/realms/lab`. The sandbox this lab was written in had no Docker daemon, so the first live run was yours. Still untested: signing in to the Keycloak admin console with `admin`/`admin` (the `KC_BOOTSTRAP_ADMIN_*` variable names), which only the optional stretch exercises use.
 
 ```sh
 git switch feat/lab-02-access        # the tip: ports isolated, 138 tests
@@ -211,11 +211,16 @@ curl -s http://127.0.0.1:47101/me -H "Authorization: Bearer not.a.jwt"
 # {"detail":"Invalid or expired token"}
 ```
 
-Provenance still works, and now its "actor" is a verified identity, not a typed one:
+Provenance still works, and now its "actor" is a verified identity, not a typed one. Note that `just seed` resets the database: it runs `TRUNCATE users, groups, memberships, documents CASCADE`, and because `provenance_events` references `users`, the CASCADE clears the provenance log too. Events from earlier labs are gone after any reseed (this surprised us on the first real run). Record fresh ones:
 
 ```sh
-uv run lab provenance trace trc_20261212_demo     # from Lab 01.5; any trace id you recorded
+LAB_TOKEN=$(just token bob) uv run lab provenance record-commit HEAD --repo /tmp/prov-demo
+LAB_TOKEN=$(just token bob) uv run lab provenance trace trc_20261212_demo
+# the event ends "by bbbbbbbb-...": the actor is bob because bob's token said so,
+# while the commit's git author (Agent Bot) is stored only as descriptive payload
 ```
+
+`/tmp/prov-demo` is the demo repo from Lab 01.5 step 6; if macOS cleared it, recreate it there first. Append-only protects the log from the API role (`app_user` has no `UPDATE` or `DELETE`), not from the database owner: an admin can still truncate it, which is what the dev seed does. A production log would never be reseeded, and tamper evidence against an admin is the hash-chain stretch exercise in Lab 01.5.
 
 Stop the IdP when you are done: `just idp-down`.
 
