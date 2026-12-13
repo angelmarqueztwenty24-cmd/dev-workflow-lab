@@ -1,7 +1,8 @@
 # Local infrastructure for the labs. Start with: just db-up
 #
-# The host port defaults to 55432, not 5432, so it does not collide with a Postgres you
-# already run for other projects. Override with LAB_PG_PORT. Bound to 127.0.0.1 only.
+# Host ports come from the block 47100-47199 reserved for this repo (see infra/ports.env), so
+# nothing here collides with other projects on the same machine. Override with LAB_PG_PORT and
+# LAB_IDP_PORT. Always bound to 127.0.0.1.
 #
 # Dev-only credentials. Never reuse them anywhere that is reachable from a network.
 name: dev-workflow-lab
@@ -14,7 +15,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: labdb
     ports:
-      - "127.0.0.1:${LAB_PG_PORT:-55432}:5432"
+      - "127.0.0.1:${LAB_PG_PORT:-47102}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -36,7 +37,7 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HOSTNAME_STRICT: "false"
     ports:
-      - "127.0.0.1:8180:8080"
+      - "127.0.0.1:${LAB_IDP_PORT:-47103}:8080"
     volumes:
       - ../keycloak/lab-realm.json:/opt/keycloak/data/import/lab-realm.json:ro
 

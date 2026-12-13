@@ -28,10 +28,10 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 ```sh
 mise install            # node, just, lefthook, uv
 just setup              # npm + python deps, git hooks
-just db-up              # Postgres in Docker (host port 55432)
+just db-up              # Postgres in Docker (host port 47102)
 just migrate && just seed
 just test               # node tests + 63 python tests
-just api-dev            # API on http://127.0.0.1:8000/docs
+just api-dev            # API on http://127.0.0.1:47101/docs
 ```
 
 Then in another terminal. Since Lab 02 the API verifies real tokens, so start the identity
@@ -49,6 +49,10 @@ Offline, without Keycloak, you can still run the API with the old forgeable head
 LAB_AUTH_MODE=dev-header just api-dev
 LAB_USER_ID=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa uv run lab whoami   # alice
 ```
+
+### Ports
+
+This repo owns one block of host ports, `47100-47199`, all on `127.0.0.1`: API 47101, Postgres 47102, Keycloak 47103. The block sits below the operating system's ephemeral range and clear of the usual development ports (3000, 5432, 8000, 8080), so it can run next to your other projects. `infra/ports.env` is the registry, `just ports` shows what is listening in the block, and a test fails if any file strays outside it.
 
 ### Report-back template
 

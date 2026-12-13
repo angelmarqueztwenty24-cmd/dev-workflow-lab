@@ -5,12 +5,12 @@ from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Matches infra/docker/compose.yaml. Dev-only credentials.
-DEFAULT_DATABASE_URL = "postgresql://app_user:app_user@127.0.0.1:55432/labdb"
+DEFAULT_DATABASE_URL = "postgresql://app_user:app_user@127.0.0.1:47102/labdb"
 
 # Matches infra/keycloak/lab-realm.json and the idp service in compose.yaml. The host must be
 # spelled exactly the same everywhere: a token's issuer is compared as a string, and
 # "localhost" is not "127.0.0.1".
-DEFAULT_OIDC_ISSUER = "http://127.0.0.1:8180/realms/lab"
+DEFAULT_OIDC_ISSUER = "http://127.0.0.1:47103/realms/lab"
 
 
 class Settings(BaseSettings):

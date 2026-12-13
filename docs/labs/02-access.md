@@ -134,16 +134,57 @@ Keycloak is not started by the tests. They guard the quiet failures: realm users
 
 In the red commit, one test originally passed for the wrong reason: "the provider refuses mallory" is trivially true when the script does not exist. It now also asserts the script actually ran. Same lesson as exercise 3 in Lab 01: a test that passes while the thing is broken proves nothing.
 
-Mutations: change the first `aaaaaaaa-...` id in `infra/keycloak/lab-realm.json` (1 failed), rename `oidc-audience-mapper` (1 failed), change `"127.0.0.1:8180:8080"` to `"8180:8080"` in `compose.yaml` (2 failed). Removing `-f` from `curl` in `get-token.sh` fails nothing: a 401 then yields an empty body and the next pipeline step fails anyway. `-f` just makes the error clearer.
+Mutations: change the first `aaaaaaaa-...` id in `infra/keycloak/lab-realm.json` (1 failed), rename `oidc-audience-mapper` (1 failed), delete the `127.0.0.1:` prefix from the idp port mapping in `compose.yaml` (2 failed). Removing `-f` from `curl` in `get-token.sh` fails nothing: a 401 then yields an empty body and the next pipeline step fails anyway. `-f` just makes the error clearer.
 
 One more commit, `9c54542`, makes rejected tokens log at WARNING (INFO is hidden by default, and that line is the only place the rejection reason appears). `uv run pytest -q` at the tip of the branch: **131 passed**.
+
+## Ports: move this repo into its own block (between steps 5 and 6)
+
+Your machine runs other labs. This repo now owns one block of host ports, `47100-47199`, all on `127.0.0.1`, and nothing outside it. The block is below the operating system's ephemeral range (49152 and up), so an outgoing connection can never take one of our ports, and it is clear of the usual development ports your other projects use.
+
+| Service  | Before | Now   | Registry                            |
+| -------- | ------ | ----- | ----------------------------------- |
+| API      | 8000   | 47101 | `LAB_PORT_API` in `infra/ports.env` |
+| Postgres | 55432  | 47102 | `LAB_PORT_PG`                       |
+| Keycloak | 8180   | 47103 | `LAB_PORT_IDP`                      |
+
+`infra/ports.env` is the registry. `apps/api/tests/test_ports.py` fails if any default in the repo (compose, settings, CLI, scripts, justfile) disagrees with it or strays outside the block. `just ports` prints the registry and shows what is listening in the block. CI keeps the stock 5432 on purpose: a GitHub runner is a fresh machine with nothing else on it.
+
+```sh
+git switch --detach c752a9a
+uv run pytest -q          # RED: 2 failed, 130 passed, 6 errors
+git switch feat/lab-02-access
+uv run pytest -q          # GREEN: 138 passed (tests need Postgres on the NEW port, see below)
+```
+
+**Do steps 4 and 5 first.** Those commits still default to port 55432, and the tests need Postgres there. Move only after step 5, then restart things in this order:
+
+```sh
+unset LAB_DATABASE_URL LAB_DATABASE_ADMIN_URL LAB_PG_PORT LAB_API_URL LAB_USER_ID LAB_TRACE_ID LAB_TOKEN
+git switch feat/lab-02-access
+just db-down            # stops dev-workflow-lab-postgres-1; the data volume is kept
+just db-up              # recreated, now published on 127.0.0.1:47102
+just migrate && just seed
+just ports              # shows the Postgres container on 47102
+uv run pytest -q        # 138 passed
+```
+
+What needs a restart, and what does not:
+
+- **Postgres container:** yes, the steps above. Its data survives, only the published port changes. Port 55432 is free again afterwards, so `projectflow-postgres` can start without a clash.
+- **A running API:** yes. Stop it (Ctrl-C in its terminal, or `lsof -nP -iTCP:8000 -sTCP:LISTEN` and `kill <PID>`) and start `just api-dev`. It now listens on 47101.
+- **Stale exports:** yes, the `unset` line above. An old `LAB_DATABASE_URL` or `LAB_API_URL` pointing at a previous port silently wins over the new defaults (this caused the 55440 confusion in Lab 01).
+- **Keycloak:** nothing to restart; step 6 starts it for the first time, on 47103.
+- **The CLI:** no restart. Its default URL is now `http://127.0.0.1:47101`, so you no longer need `LAB_API_URL`.
+
+**Not necessary:** a Compose network or per-lab Docker network. Names are already isolated by the Compose project name (`dev-workflow-lab`), so containers and volumes cannot clash with your other labs. Only host ports can.
 
 ## Step 6: run it for real (this is the first live run)
 
 > **Honest limit.** Everything above was verified in a sandbox with no Docker daemon, so Keycloak itself has never been started from this repo. The token logic, the API, the CLI, the contract, the realm file's consistency and the scripts are all tested. The items below are **unverified until you run them**: that the image tag `quay.io/keycloak/keycloak:26.0` pulls, that the realm import keeps the user ids we set, that the audience mapper lands `lab-api` in `aud`, and the `KC_BOOTSTRAP_ADMIN_*` variable names. Report exactly what you see. A failure here is useful information, not a lab failure.
 
 ```sh
-git switch --detach 9c54542
+git switch feat/lab-02-access        # the tip: ports isolated, 138 tests
 just db-up && just migrate && just seed
 just idp-up                      # first run downloads the image; waits for "idp ready"
 export LAB_TOKEN=$(just token alice)
@@ -155,18 +196,18 @@ First, look inside the token. The middle part is plain base64:
 echo "$LAB_TOKEN" | python3 -c 'import sys,json,base64; p=sys.stdin.read().split(".")[1]; p+="="*(-len(p)%4); print(json.dumps(json.loads(base64.urlsafe_b64decode(p)),indent=2))'
 ```
 
-Check four things: `iss` is exactly `http://127.0.0.1:8180/realms/lab`, `aud` contains `lab-api`, `sub` is `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, and `exp` is about five minutes after `iat`. Then run the API in a second terminal and use it:
+Check four things: `iss` is exactly `http://127.0.0.1:47103/realms/lab`, `aud` contains `lab-api`, `sub` is `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, and `exp` is about five minutes after `iat`. Then run the API in a second terminal and use it:
 
 ```sh
-just api-dev                                   # second terminal; port 8000 busy? see Troubleshooting
+just api-dev                                   # second terminal (API on port 47101)
 uv run lab whoami                              # alice, groups: eng, sales
 uv run lab docs list
 LAB_TOKEN=$(just token carol) uv run lab docs list     # carol: Sales plan only
 LAB_TOKEN=$(just token erin) uv run lab docs create "x" --group eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee
 # Error: HTTP 403 - Your role in that group is read-only (viewer)
-curl -s -H "X-User-Id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" http://127.0.0.1:8000/me
+curl -s -H "X-User-Id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" http://127.0.0.1:47101/me
 # {"detail":"Missing bearer token"}   <- the forged header no longer works
-curl -s http://127.0.0.1:8000/me -H "Authorization: Bearer not.a.jwt"
+curl -s http://127.0.0.1:47101/me -H "Authorization: Bearer not.a.jwt"
 # {"detail":"Invalid or expired token"}
 ```
 
@@ -187,7 +228,7 @@ Stop the IdP when you are done: `just idp-down`.
 | `sub` is not `aaaaaaaa-...`                       | The realm import did not keep our user ids. Report it; the fix is a one-user-id mapping column, not a code change in the API.                |
 | `just idp-up` times out                           | First start is slow (tens of seconds, more while the image downloads). `docker compose -p dev-workflow-lab logs idp` shows why.              |
 | `Account is not fully set up` from `just token`   | Keycloak 24+ requires email, first and last name on users. The realm has them; report if you still see it.                                   |
-| port 8180 already in use                          | Another container owns it: `lsof -nP -iTCP:8180 -sTCP:LISTEN`. Same recipe as the port 8000 clash.                                           |
+| port 47103 already in use                         | Another container owns it: `just ports`. Same recipe as the port 8000 clash.                                                                 |
 | `connection refused` from the API to the JWKS URL | The IdP is not up yet. The API starts without it (keys are fetched lazily) but every request fails with 401 until it is reachable.           |
 
 ## Complexity
@@ -224,7 +265,7 @@ Stop the IdP when you are done: `just idp-down`.
 ## Optional stretch exercises
 
 1. **Key rotation.** Write a test where the resolver first returns key A, then a token signed by key B arrives and the resolver is refreshed once. Mutation: remove the refresh and watch it fail.
-2. **A `groups` claim.** In the Keycloak admin console (`http://127.0.0.1:8180`, admin/admin) add a group mapper, decode a token, and compare with `lab whoami`. Then decide, in writing, why the database should or should not trust it.
+2. **A `groups` claim.** In the Keycloak admin console (`http://127.0.0.1:47103`, admin/admin) add a group mapper, decode a token, and compare with `lab whoami`. Then decide, in writing, why the database should or should not trust it.
 3. **Swap the IdP.** Stand up Zitadel next to Keycloak, point `LAB_OIDC_ISSUER` and `LAB_OIDC_JWKS_URL` at it, and see which tests of yours would need to change. Expect none.
 4. **Pagination index.** The follow-up from Lab 01: add a `(created_at DESC, id DESC)` index in migration `0004`, and use `EXPLAIN` to show the plan changes.
 

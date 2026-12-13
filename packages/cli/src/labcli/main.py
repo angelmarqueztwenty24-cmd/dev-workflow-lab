@@ -83,7 +83,7 @@ def main(
     ctx: typer.Context,
     api_url: Annotated[
         str, typer.Option(envvar="LAB_API_URL", help="Base URL of the lab API.")
-    ] = "http://127.0.0.1:8000",
+    ] = "http://127.0.0.1:47101",
     token: Annotated[
         str | None,
         typer.Option(envvar="LAB_TOKEN", help="Access token from the identity provider."),

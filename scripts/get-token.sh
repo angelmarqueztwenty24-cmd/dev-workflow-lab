@@ -12,7 +12,7 @@ if [[ -z "$user" ]]; then
   exit 2
 fi
 
-issuer="${LAB_OIDC_ISSUER:-http://127.0.0.1:8180/realms/lab}"
+issuer="${LAB_OIDC_ISSUER:-http://127.0.0.1:47103/realms/lab}"
 
 curl -fsS -X POST "$issuer/protocol/openid-connect/token" \
   -d grant_type=password \
