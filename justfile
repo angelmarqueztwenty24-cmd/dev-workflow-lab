@@ -88,6 +88,21 @@ py-check:
     uv run ruff check .
     uv run mypy
 
+# --- Lab 03: events and warehouse ---------------------------------------------
+
+# Deliver pending outbox events to the local DuckDB warehouse (.lab/warehouse.duckdb)
+warehouse-sync:
+    uv run python -m labwh sync
+
+# What may this user see in the warehouse? e.g. `just warehouse-report alice`
+warehouse-report user:
+    uv run python -m labwh report --user {{user}}
+
+# Delete the warehouse file; the next sync rebuilds it from the outbox
+warehouse-reset:
+    rm -f .lab/warehouse.duckdb .lab/warehouse.duckdb.wal
+    @echo "warehouse deleted: run just warehouse-sync to rebuild"
+
 # --- Everything --------------------------------------------------------------
 
 # Run all tests (Python tests need Postgres: just db-up)
