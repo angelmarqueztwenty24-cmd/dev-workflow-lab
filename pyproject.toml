@@ -11,16 +11,18 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "packages/cli"]
+members = ["apps/api", "packages/cli", "packages/warehouse"]
 
 [tool.uv.sources]
 labapi = { workspace = true }
 labcli = { workspace = true }
+labwh = { workspace = true }
 
 [dependency-groups]
 dev = [
   "labapi",
   "labcli",
+  "labwh",
   "httpx>=0.28",
   "mypy>=1.13",
   "openapi-python-client>=0.24",
@@ -48,7 +50,14 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
 strict = true
-files = ["apps/api/src", "apps/api/tests", "packages/cli/src", "packages/cli/tests"]
+files = [
+  "apps/api/src",
+  "apps/api/tests",
+  "packages/cli/src",
+  "packages/cli/tests",
+  "packages/warehouse/src",
+  "packages/warehouse/tests",
+]
 
 [[tool.mypy.overrides]]
 module = "labcli._client.*"
