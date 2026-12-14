@@ -17,7 +17,7 @@ ADR 0005). Two rules make that safe:
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -59,6 +59,24 @@ class Event:
 
 
 @dataclass(frozen=True)
+class Viewer:
+    """Who is asking: a user and the groups they belong to.
+
+    The warehouse does not decide membership. Postgres does (load it with labwh.viewer), and the
+    warehouse only filters on the answer. A Viewer with no groups still sees its own documents.
+    """
+
+    user_id: UUID
+    group_ids: frozenset[UUID]
+
+
+# The same rule as the documents SELECT policy in db/migrations/0001_init.sql: you see a
+# document if you own it or it belongs to one of your groups. Plus: deleted ones are gone.
+# test_parity.py compares this filter with the real policy for every user in the matrix.
+_VISIBLE = "(NOT d.deleted AND (d.owner_id = ? OR list_contains(CAST(? AS UUID[]), d.group_id)))"
+
+
+@dataclass(frozen=True)
 class DocumentRow:
     document_id: UUID
     owner_id: UUID
@@ -81,6 +99,7 @@ class Warehouse:
     def open(cls, path: str) -> "Warehouse":
         """Open (and create if needed) a warehouse file, or ":memory:" for tests."""
         conn = duckdb.connect(path)
+        conn.execute("SET TimeZone = 'UTC'")  # "per day" means UTC days, whatever the machine is
         conn.execute(SCHEMA)
         return cls(conn)
 
@@ -157,3 +176,42 @@ class Warehouse:
         row = self._conn.execute("SELECT count(*) FROM fact_events").fetchone()
         assert row is not None
         return int(row[0])
+
+    @staticmethod
+    def _scope(viewer: Viewer) -> list[object]:
+        return [viewer.user_id, [str(g) for g in sorted(viewer.group_ids)]]
+
+    def visible_document_ids(self, viewer: Viewer) -> set[UUID]:
+        """Cost: one scan of the two columns the filter touches, O(N) for N documents."""
+        rows = self._conn.execute(
+            f"SELECT d.document_id FROM dim_documents d WHERE {_VISIBLE}", self._scope(viewer)
+        ).fetchall()
+        return {r[0] for r in rows}
+
+    def documents_per_group(self, viewer: Viewer) -> list[tuple[UUID | None, int]]:
+        """Visible documents per group, largest first. A group of None means private."""
+        rows = self._conn.execute(
+            f"""
+            SELECT d.group_id, count(*) AS n FROM dim_documents d
+            WHERE {_VISIBLE}
+            GROUP BY d.group_id ORDER BY n DESC, d.group_id NULLS LAST
+            """,
+            self._scope(viewer),
+        ).fetchall()
+        return [(r[0], int(r[1])) for r in rows]
+
+    def events_per_day(self, viewer: Viewer) -> list[tuple[date, int]]:
+        """Events on visible documents per UTC day, oldest day first.
+
+        Cost: a hash join of facts to the document dimension, then one aggregate: O(F + N).
+        """
+        rows = self._conn.execute(
+            f"""
+            SELECT CAST(f.occurred_at AT TIME ZONE 'UTC' AS DATE) AS day, count(*)
+            FROM fact_events f JOIN dim_documents d USING (document_id)
+            WHERE {_VISIBLE}
+            GROUP BY day ORDER BY day
+            """,
+            self._scope(viewer),
+        ).fetchall()
+        return [(r[0], int(r[1])) for r in rows]
