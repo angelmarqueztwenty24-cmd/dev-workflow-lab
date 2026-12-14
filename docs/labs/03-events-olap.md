@@ -86,7 +86,7 @@ Why 1.3 matters: without `SECURITY DEFINER` the trigger runs as the API role, wh
 
 ```sh
 git switch --detach 05f4722
-uv run pytest -q          # RED: 1 error (collection stops: no module labwh)
+uv run pytest -q          # RED: 1 error (collection stops: No module named 'labwh.warehouse', or 'labwh' on a first run)
 git switch --detach a937ba2
 uv run pytest -q          # GREEN: 155 passed
 ```
@@ -116,7 +116,7 @@ Read `warehouse.py`. The heart is one statement: `INSERT ... ON CONFLICT (docume
 
 ```sh
 git switch --detach c4778cb
-uv run pytest -q          # RED: 1 error (no module labwh.sync)
+uv run pytest -q          # RED: 1 error (No module named 'labwh.sync')
 git switch --detach e012611
 uv run pytest -q          # GREEN: 164 passed
 ```
