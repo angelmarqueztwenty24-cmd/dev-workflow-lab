@@ -98,10 +98,10 @@ warehouse-sync:
 warehouse-report user:
     uv run python -m labwh report --user {{user}}
 
-# Delete the warehouse file; the next sync rebuilds it from the outbox
-warehouse-reset:
+# Delete the warehouse file and rebuild it by replaying every event from the outbox
+warehouse-rebuild:
     rm -f .lab/warehouse.duckdb .lab/warehouse.duckdb.wal
-    @echo "warehouse deleted: run just warehouse-sync to rebuild"
+    uv run python -m labwh sync --replay
 
 # --- Everything --------------------------------------------------------------
 

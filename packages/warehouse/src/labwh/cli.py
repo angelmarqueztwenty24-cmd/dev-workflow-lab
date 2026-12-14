@@ -24,12 +24,16 @@ DEFAULT_APP_URL = "postgresql://app_user:app_user@127.0.0.1:47102/labdb"
 DEFAULT_WAREHOUSE_PATH = ".lab/warehouse.duckdb"
 
 
-def _sync(batch: int) -> int:
+def _sync(batch: int, replay: bool) -> int:
     path = Path(os.environ.get("LAB_WAREHOUSE_PATH", DEFAULT_WAREHOUSE_PATH))
     path.parent.mkdir(parents=True, exist_ok=True)
     wh = Warehouse.open(str(path))
     try:
         admin = os.environ.get("LAB_DATABASE_ADMIN_URL", DEFAULT_ADMIN_URL)
+        if replay:
+            # Mark everything unpublished again. Safe because the warehouse ignores duplicates.
+            with psycopg.connect(admin) as conn:
+                conn.execute("UPDATE outbox_events SET published_at = NULL")
         delivered = sync_all(admin, wh, batch_size=batch)
     finally:
         wh.close()
@@ -71,9 +75,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sync = sub.add_parser("sync", help="deliver pending outbox events to the warehouse")
     sync.add_argument("--batch", type=int, default=100, help="events per transaction")
+    sync.add_argument(
+        "--replay", action="store_true", help="resend every event, e.g. into a fresh warehouse"
+    )
     report = sub.add_parser("report", help="show what one user may see")
     report.add_argument("--user", required=True, help="a name from the users matrix, e.g. alice")
     args = parser.parse_args(argv)
     if args.command == "sync":
-        return _sync(args.batch)
+        return _sync(args.batch, args.replay)
     return _report(args.user)
