@@ -65,3 +65,18 @@ def test_report_before_any_sync_says_so(
 ) -> None:
     assert main(["report", "--user", "alice"]) == 1
     assert "no warehouse yet" in capsys.readouterr().err
+
+
+def test_replay_rebuilds_a_deleted_warehouse_from_the_outbox(
+    env: Path, activity: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The warehouse is disposable: the outbox keeps the history it is rebuilt from."""
+    main(["sync"])
+    env.unlink()
+    capsys.readouterr()
+    assert main(["sync"]) == 0
+    assert "delivered 0 events" in capsys.readouterr().out  # published rows are not resent
+    assert main(["sync", "--replay"]) == 0
+    assert "delivered 5 events" in capsys.readouterr().out
+    assert main(["report", "--user", "carol"]) == 0
+    assert "sales" in capsys.readouterr().out
