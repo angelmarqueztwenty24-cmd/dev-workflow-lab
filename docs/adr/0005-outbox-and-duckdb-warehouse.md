@@ -54,7 +54,7 @@ We avoid the watermark altogether:
 
 - The warehouse can be rebuilt from scratch only while the outbox still holds the history. Pruning published rows (a later exercise) trades storage for rebuildability; a real system would also snapshot the source tables.
 - DuckDB allows one writer process per file. One sync worker is correct for this lab. Several workers would each need their own file or a server-based store (ClickHouse).
-- `just seed` truncates the outbox together with the other tables, so the warehouse and the source can drift after a re-seed. The guide shows the rebuild.
+- `just seed` truncates the outbox together with the other tables, so the warehouse and the source can drift after a re-seed. The guide shows the rebuild (`just warehouse-rebuild`).
 
 ## Revisit when
 
