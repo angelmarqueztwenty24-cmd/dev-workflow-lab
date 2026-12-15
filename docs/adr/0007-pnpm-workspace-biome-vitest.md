@@ -27,7 +27,9 @@ The repo pins `pnpm` in `mise.toml` and in `packageManager`, and CI installs wit
 
 **Task runner: just, as before. Turborepo is not needed yet.** Turborepo earns its keep when many packages have slow builds that can be cached and run in parallel. With two TypeScript packages, `pnpm -r` does the job and `just` stays the one entry point for people and for agents. Revisit when `pnpm -r test` takes longer than about a minute, or when a web app and a UI package have a real build graph (Lab 05 onward).
 
-**Supply chain.** pnpm does not run dependency install scripts unless a package is listed in `onlyBuiltDependencies`, and we set a minimum release age so a version published an hour ago cannot enter the lockfile. Both are cheap and both are on the path to the Lab 05 security pipeline.
+**TypeScript is pinned to 5.9.x.** `openapi-typescript` declares a peer range of `^5.x`, and the 7.x native-port compiler is outside it. The pin is exact in `package.json`; lift it when the generator supports the new major.
+
+**Supply chain.** pnpm denies dependency install scripts unless a package is allowed in `allowBuilds`, and we set a minimum release age (one day) so a version published an hour ago cannot enter the lockfile. `esbuild` is listed as `false`: its binary comes as a platform package, so its script is not needed, and listing it keeps `pnpm install` from failing with `ERR_PNPM_IGNORED_BUILDS`. Both settings are cheap and both are on the path to the security pipeline.
 
 ## Consequences
 
