@@ -2,4 +2,6 @@
 packages/contracts/openapi.json
 packages/cli/src/labcli/_client
 uv.lock
+pnpm-lock.yaml
 .venv
+pnpm-lock.yaml

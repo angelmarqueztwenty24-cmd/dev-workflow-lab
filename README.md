@@ -27,7 +27,7 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 
 ```sh
 mise install            # node, just, lefthook, uv
-just setup              # npm + python deps, git hooks
+just setup              # pnpm + python deps, git hooks
 just db-up              # Postgres in Docker (host port 47102)
 just migrate && just seed
 just test               # node tests + 63 python tests

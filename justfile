@@ -11,7 +11,7 @@ compose := "docker compose -f infra/docker/compose.yaml"
 
 # Install dependencies and git hooks
 setup:
-    npm install
+    pnpm install
     uv sync --all-packages
     lefthook install
 
@@ -23,12 +23,12 @@ run name="world":
 
 # Format all files in place
 fmt:
-    npx prettier --write .
+    pnpm exec prettier --write .
     uv run ruff format .
 
 # Check formatting without changing files
 fmt-check:
-    npx prettier --check .
+    pnpm exec prettier --check .
     uv run ruff format --check .
 
 # --- Lab 01: database, API, contract, CLI -----------------------------------

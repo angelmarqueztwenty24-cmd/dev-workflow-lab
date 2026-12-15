@@ -3,6 +3,7 @@ node = "24.23.0"
 just = "1.59.0"
 lefthook = "2.3.1"
 uv = "0.11.32"
+pnpm = "12.25.1"
 
 [env]
 APP_ENV = "development"

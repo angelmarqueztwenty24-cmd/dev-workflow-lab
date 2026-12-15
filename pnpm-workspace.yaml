@@ -1,0 +1,10 @@
+# JavaScript and TypeScript packages. Python packages (uv) live under apps/ and packages/ too,
+# so list the JS ones explicitly instead of using a glob.
+packages:
+  - apps/bff
+  - packages/contracts-ts
+
+# Supply-chain safety (ADR 0007). A version must be at least a day old to be installed, and
+# only packages listed here may run install scripts.
+minimumReleaseAge: 1440
+onlyBuiltDependencies: []
