@@ -281,6 +281,7 @@ uv run python -c "import duckdb; c = duckdb.connect('.lab/warehouse.duckdb', rea
 - **`relation "outbox_events" does not exist`:** run `just migrate`.
 - **`Could not set lock on file ... .duckdb`:** another process has the file open for writing. DuckDB allows one writer. Stop the other `labwh` process (or your Python shell) first. Read-only connections can share when no writer is active.
 - **An error about the database storage version:** an older DuckDB opened a file written by 2.x. Run `uv sync --all-packages`, or delete the file and `just warehouse-rebuild`.
+- **`service "postgres" is not running`, or `just` and `docker` disagree about the database:** you may have two Docker engines (for example Docker Desktop and Colima). Run `docker context ls`. The `docker` CLI uses the context marked `*`, but `just migrate`, `just seed` and the tests connect through the host port, which is served by whichever engine published it first. Pick one engine for this repo with `docker context use <name>`, run `docker compose -f infra/docker/compose.yaml ps`, and make sure the container you see is the one holding your data. Check with `psql_lab -c "\\dt"` or a direct query through port 47102.
 - **`just seed` and the warehouse disagree:** `seed` truncates documents and the outbox, and `TRUNCATE` fires no row triggers, so no `deleted` events exist for what was wiped. After a seed run `just warehouse-rebuild`.
 - **A mutation run hangs (3.1, 3.2):** that is the expected result. Press Ctrl-C, then `git checkout -- <file>`.
 
