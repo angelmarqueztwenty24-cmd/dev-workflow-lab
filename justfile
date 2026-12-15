@@ -137,3 +137,7 @@ gen-ts:
 
 # Everything CI runs
 ci: fmt-check py-check ts-check test
+
+# Run the backend for frontend on 127.0.0.1:47104 (needs `just idp-up` and `just api-dev`)
+bff-dev:
+    pnpm --filter @lab/bff dev
