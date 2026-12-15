@@ -4,4 +4,6 @@ packages/cli/src/labcli/_client
 uv.lock
 pnpm-lock.yaml
 .venv
-pnpm-lock.yaml
+# Code is Biome's (ADR 0007); Prettier keeps documents and data files
+*.js
+*.ts

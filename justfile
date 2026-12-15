@@ -23,11 +23,13 @@ run name="world":
 
 # Format all files in place
 fmt:
+    pnpm exec biome check --write .
     pnpm exec prettier --write .
     uv run ruff format .
 
 # Check formatting without changing files
 fmt-check:
+    pnpm exec biome check .
     pnpm exec prettier --check .
     uv run ruff format --check .
 
@@ -121,9 +123,17 @@ warehouse-rebuild:
 
 # Run all tests (Python tests need Postgres: just db-up)
 test:
-    node --test
+    node --test src
     pnpm -r --if-present test
     uv run pytest
 
+# Type-check the TypeScript packages
+ts-check:
+    pnpm -r --if-present typecheck
+
+# Regenerate the TypeScript types from the OpenAPI contract
+gen-ts:
+    pnpm --filter @lab/contracts generate
+
 # Everything CI runs
-ci: fmt-check py-check test
+ci: fmt-check py-check ts-check test

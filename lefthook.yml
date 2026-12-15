@@ -5,14 +5,19 @@ commit-msg:
 
 pre-commit:
   jobs:
-    - name: format-web
+    - name: format-docs
       run: pnpm exec prettier --write {staged_files}
       glob:
-        - "*.js"
         - "*.json"
         - "*.md"
         - "*.yaml"
         - "*.yml"
+      stage_fixed: true
+    - name: format-code
+      run: pnpm exec biome check --write --no-errors-on-unmatched {staged_files}
+      glob:
+        - "*.js"
+        - "*.ts"
       stage_fixed: true
     - name: format-python
       run: uv run ruff format {staged_files} && uv run ruff check --fix {staged_files}
