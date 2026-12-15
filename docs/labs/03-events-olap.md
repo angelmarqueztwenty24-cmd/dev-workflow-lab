@@ -210,11 +210,11 @@ just migrate                    # expect: applied: 0004_outbox
 just seed                       # truncates, then loads the matrix: 5 events appear in the outbox
 ```
 
-Look at the outbox. `PSQL` is just a shorthand for running `psql` inside the container:
+Look at the outbox. `psql_lab` is just a shorthand for running `psql` inside the container. It is a function rather than a variable because zsh does not split a variable into words:
 
 ```sh
-PSQL="docker compose -f infra/docker/compose.yaml exec -T postgres psql -U postgres -d labdb"
-$PSQL -c "SELECT id, event_type, left(aggregate_id::text, 8) AS doc, published_at IS NOT NULL AS published FROM outbox_events ORDER BY id"
+psql_lab() { docker compose -f infra/docker/compose.yaml exec -T postgres psql -U postgres -d labdb "$@"; }
+psql_lab -c "SELECT id, event_type, left(aggregate_id::text, 8) AS doc, published_at IS NOT NULL AS published FROM outbox_events ORDER BY id"
 ```
 
 Expect five `document.created` rows, `published` false on all of them. Now report before any sync, then deliver:
@@ -239,8 +239,8 @@ The `events per day` lines show the UTC date. Because the day boundary is UTC, a
 **Prove atomicity by hand.** Open a transaction, insert a document, and roll back:
 
 ```sh
-$PSQL -c "BEGIN; INSERT INTO documents (owner_id, title) VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'ghost'); SELECT count(*) AS events_inside_tx FROM outbox_events; ROLLBACK;"
-$PSQL -c "SELECT count(*) AS events_after_rollback FROM outbox_events"
+psql_lab -c "BEGIN; INSERT INTO documents (owner_id, title) VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'ghost'); SELECT count(*) AS events_inside_tx FROM outbox_events; ROLLBACK;"
+psql_lab -c "SELECT count(*) AS events_after_rollback FROM outbox_events"
 ```
 
 Expect `events_inside_tx` 6, then `events_after_rollback` 5. The event existed only as long as the change did.
@@ -248,7 +248,7 @@ Expect `events_inside_tx` 6, then `events_after_rollback` 5. The event existed o
 **Prove idempotence by hand.** Pretend the worker crashed before marking anything published, and deliver everything again:
 
 ```sh
-$PSQL -c "UPDATE outbox_events SET published_at = NULL"
+psql_lab -c "UPDATE outbox_events SET published_at = NULL"
 just warehouse-sync             # delivered 5 events (a second time)
 just warehouse-report alice     # identical to before: nothing doubled
 ```
