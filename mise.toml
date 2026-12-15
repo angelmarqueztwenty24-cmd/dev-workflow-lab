@@ -6,3 +6,5 @@ uv = "0.11.32"
 
 [env]
 APP_ENV = "development"
+# Same pin as the justfile (ADR 0006), for shells that activate mise
+DOCKER_CONTEXT = "colima"

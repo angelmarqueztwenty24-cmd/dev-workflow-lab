@@ -2,6 +2,11 @@
 default:
     @just --list
 
+# Pin the container engine for every recipe (ADR 0006). Without this, `docker` goes wherever
+# `docker context use` last pointed, and Colima changes that on its own when it starts.
+# Override with LAB_DOCKER_CONTEXT=desktop-linux just db-up
+export DOCKER_CONTEXT := env("LAB_DOCKER_CONTEXT", "colima")
+
 compose := "docker compose -f infra/docker/compose.yaml"
 
 # Install dependencies and git hooks
@@ -28,9 +33,18 @@ fmt-check:
 
 # --- Lab 01: database, API, contract, CLI -----------------------------------
 
-# Start local Postgres (needs Docker)
-db-up:
+# Check the container engine before starting anything (ADR 0006)
+engine:
+    uv run python -m labapi.engine before
+
+# Start local Postgres (needs the pinned engine: colima start)
+db-up: engine
     {{compose}} up -d --wait
+    uv run python -m labapi.engine after
+
+# psql inside the Postgres container, on the pinned engine: just psql -c "select 1"
+psql *args:
+    {{compose}} exec -T postgres psql -U postgres -d labdb {{args}}
 
 # Stop local Postgres (data is kept; add -v to wipe it)
 db-down:
@@ -53,7 +67,7 @@ ports:
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)
-idp-up:
+idp-up: engine
     {{compose}} --profile idp up -d idp
     bash scripts/wait-for-idp.sh
 
