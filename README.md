@@ -9,8 +9,8 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 | 00   | Toolchain: mise, just, lefthook, Renovate                     | done    | `lab-00`   |
 | 01   | Contracts-first walking skeleton (Postgres RLS, API, CLI)     | done    | `lab-01`   |
 | 01.5 | Provenance of development (append-only log, trace ids)        | done    | `lab-01-5` |
-| 02   | Access: roles, groups, ABAC, an OIDC identity provider        | current |            |
-| 03   | Events and OLAP: outbox, Kafka, workers                       | planned |            |
+| 02   | Access: roles, groups, ABAC, an OIDC identity provider        | done    | `lab-02`   |
+| 03   | Events and OLAP: transactional outbox, DuckDB warehouse       | current |            |
 | 04   | BFF and web: GraphQL, TanStack Query, shadcn, msw, Playwright | planned |            |
 | 05   | Observability and the security pipeline                       | planned |            |
 | 06   | Terraform, Kubernetes, release signing                        | planned |            |

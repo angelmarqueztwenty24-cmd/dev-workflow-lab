@@ -76,8 +76,11 @@ def app_conninfo(admin_conninfo: str) -> str:
 def seeded(admin_conninfo: str) -> None:
     """Reset the test database to exactly the users matrix before each test."""
     with psycopg.connect(admin_conninfo, autocommit=True) as conn:
-        conn.execute("TRUNCATE users, groups, memberships, documents CASCADE")
+        conn.execute("TRUNCATE users, groups, memberships, documents, outbox_events CASCADE")
     run_sql_file(admin_conninfo, ROOT / "db" / "seed" / "matrix.sql")
+    # Loading the matrix emitted five events. Tests want an empty outbox to count their own.
+    with psycopg.connect(admin_conninfo, autocommit=True) as conn:
+        conn.execute("TRUNCATE outbox_events")
 
 
 @pytest.fixture

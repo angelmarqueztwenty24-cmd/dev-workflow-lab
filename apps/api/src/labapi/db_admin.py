@@ -74,7 +74,7 @@ def main() -> None:
         print("applied:", ", ".join(applied) if applied else "nothing to do")
     else:
         with psycopg.connect(admin_url(), autocommit=True) as conn:
-            conn.execute("TRUNCATE users, groups, memberships, documents CASCADE")
+            conn.execute("TRUNCATE users, groups, memberships, documents, outbox_events CASCADE")
         run_sql_file(admin_url(), args.file)
         print(f"seeded from {args.file}")
 

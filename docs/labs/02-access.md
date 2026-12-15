@@ -272,7 +272,7 @@ Stop the IdP when you are done: `just idp-down`.
 1. **Key rotation.** Write a test where the resolver first returns key A, then a token signed by key B arrives and the resolver is refreshed once. Mutation: remove the refresh and watch it fail.
 2. **A `groups` claim.** In the Keycloak admin console (`http://127.0.0.1:47103`, admin/admin) add a group mapper, decode a token, and compare with `lab whoami`. Then decide, in writing, why the database should or should not trust it.
 3. **Swap the IdP.** Stand up Zitadel next to Keycloak, point `LAB_OIDC_ISSUER` and `LAB_OIDC_JWKS_URL` at it, and see which tests of yours would need to change. Expect none.
-4. **Pagination index.** The follow-up from Lab 01: add a `(created_at DESC, id DESC)` index in migration `0004`, and use `EXPLAIN` to show the plan changes.
+4. **Pagination index.** The follow-up from Lab 01: add a `(created_at DESC, id DESC)` index in a new migration, and use `EXPLAIN` to show the plan changes.
 
 ## Report back
 
