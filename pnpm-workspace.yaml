@@ -7,4 +7,9 @@ packages:
 # Supply-chain safety (ADR 0007). A version must be at least a day old to be installed, and
 # only packages listed here may run install scripts.
 minimumReleaseAge: 1440
-onlyBuiltDependencies: []
+
+# Install scripts are denied unless listed. esbuild (pulled in by tsx and vitest) ships its
+# binary as a platform package, so its script is not needed: say so explicitly (false) instead
+# of leaving pnpm to fail the install with ERR_PNPM_IGNORED_BUILDS.
+allowBuilds:
+  esbuild: false
