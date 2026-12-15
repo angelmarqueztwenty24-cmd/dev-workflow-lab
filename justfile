@@ -122,6 +122,7 @@ warehouse-rebuild:
 # Run all tests (Python tests need Postgres: just db-up)
 test:
     node --test
+    pnpm -r --if-present test
     uv run pytest
 
 # Everything CI runs
