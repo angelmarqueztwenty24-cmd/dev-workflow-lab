@@ -27,6 +27,7 @@ CHECKED_FILES = [
     ROOT / "justfile",
     ROOT / "scripts" / "get-token.sh",
     ROOT / "scripts" / "wait-for-idp.sh",
+    ROOT / "apps" / "bff" / "src" / "config.ts",
 ]
 
 LOCAL_PORT = re.compile(r"127\.0\.0\.1:(?:\$\{\w+:-)?(\d+)")
@@ -52,10 +53,18 @@ def text(path: Path) -> str:
     return path.read_text()
 
 
-def test_the_registry_names_three_services_inside_the_block(registry: dict[str, int]) -> None:
-    assert set(registry) == {"LAB_PORT_API", "LAB_PORT_PG", "LAB_PORT_IDP"}
+def test_the_registry_names_four_services_inside_the_block(registry: dict[str, int]) -> None:
+    assert set(registry) == {"LAB_PORT_API", "LAB_PORT_PG", "LAB_PORT_IDP", "LAB_PORT_BFF"}
     assert all(port in BLOCK for port in registry.values())
-    assert len(set(registry.values())) == 3
+    assert len(set(registry.values())) == 4
+
+
+def test_the_bff_defaults_use_the_registered_ports(registry: dict[str, int]) -> None:
+    bff = registry["LAB_PORT_BFF"]
+    config = text(ROOT / "apps" / "bff" / "src" / "config.ts")
+    assert f"127.0.0.1:{bff}" in config
+    assert f"127.0.0.1:{registry['LAB_PORT_API']}" in config
+    assert f"127.0.0.1:{registry['LAB_PORT_IDP']}/realms/lab" in config
 
 
 def test_every_127_0_0_1_port_in_the_repo_is_inside_the_block() -> None:

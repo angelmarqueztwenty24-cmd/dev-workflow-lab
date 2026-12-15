@@ -61,10 +61,47 @@ def test_the_cli_client_is_public_and_gets_the_api_audience(realm: dict[str, Any
     )
 
 
+def test_the_bff_client_is_confidential_code_flow_with_pkce(realm: dict[str, Any]) -> None:
+    client = next(c for c in realm["clients"] if c["clientId"] == "lab-bff")
+    assert client["publicClient"] is False
+    assert client["standardFlowEnabled"] is True
+    # Nothing else: no password grant, no implicit flow, no service account.
+    assert client["directAccessGrantsEnabled"] is False
+    assert client["implicitFlowEnabled"] is False
+    assert client["serviceAccountsEnabled"] is False
+    # The IdP refuses a login without a S256 challenge, whatever the client sends.
+    assert client["attributes"]["pkce.code.challenge.method"] == "S256"
+
+
+def test_the_bff_client_redirects_only_to_the_bff_callback(realm: dict[str, Any]) -> None:
+    client = next(c for c in realm["clients"] if c["clientId"] == "lab-bff")
+    assert client["redirectUris"] == ["http://127.0.0.1:47104/auth/callback"]
+    assert client.get("webOrigins", []) == []
+
+
+def test_the_bff_client_gets_the_api_audience(realm: dict[str, Any]) -> None:
+    client = next(c for c in realm["clients"] if c["clientId"] == "lab-bff")
+    assert any(
+        m["protocolMapper"] == "oidc-audience-mapper"
+        and m["config"]["included.custom.audience"] == "lab-api"
+        and m["config"]["access.token.claim"] == "true"
+        for m in client["protocolMappers"]
+    )
+
+
+def test_the_bff_dev_secret_in_the_realm_matches_the_bff_default(realm: dict[str, Any]) -> None:
+    client = next(c for c in realm["clients"] if c["clientId"] == "lab-bff")
+    config = (ROOT / "apps" / "bff" / "src" / "config.ts").read_text()
+    assert client["secret"] == "lab-bff-dev-secret"
+    assert 'clientSecret: env.LAB_BFF_CLIENT_SECRET ?? "lab-bff-dev-secret"' in config
+
+
 def test_the_realm_holds_no_secrets(realm: dict[str, Any]) -> None:
     raw = REALM_FILE.read_text()
     assert "PRIVATE KEY" not in raw
-    assert "clientSecret" not in raw
+    # The one allowed secret is the throwaway dev secret of the BFF client, and only that one.
+    secrets = [c["secret"] for c in realm["clients"] if "secret" in c]
+    assert secrets == ["lab-bff-dev-secret"]
     passwords = {c["value"] for u in realm["users"] for c in u["credentials"]}
     assert passwords == {"lab-dev"}
 
