@@ -40,11 +40,14 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://127.0.0.1:47104/auth/callback"],
+      "redirectUris": [
+        "http://127.0.0.1:47105/auth/callback",
+        "http://127.0.0.1:47104/auth/callback"
+      ],
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://127.0.0.1:47104/*"
+        "post.logout.redirect.uris": "http://127.0.0.1:47105/*##http://127.0.0.1:47104/*"
       },
       "protocolMappers": [
         {
