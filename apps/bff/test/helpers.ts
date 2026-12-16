@@ -44,7 +44,7 @@ export function fakeIdp(): FakeIdp {
     },
     fetch: async (input, init) => {
       const url = typeof input === "string" ? input : (input as Request).url;
-      if (url !== config.tokenEndpoint) return new Response("unexpected " + url, { status: 500 });
+      if (url !== config.tokenEndpoint) return new Response(`unexpected ${url}`, { status: 500 });
       const form = new URLSearchParams(String(init?.body));
       idp.tokenRequests.push(form);
       if (idp.failToken) return Response.json({ error: "invalid_grant" }, { status: 400 });
