@@ -142,18 +142,31 @@ just api-dev
 just bff-dev                    # bff listening on http://127.0.0.1:47104
 ```
 
-Then in a browser open `http://127.0.0.1:47104/auth/login`, sign in as `alice` / `lab-dev`, and you land on `/`, which has no page yet (404 is expected; the UI is Lab 05). Check:
+Then in a browser open `http://127.0.0.1:47104/auth/login` (use `127.0.0.1`, not `localhost`: the registered redirect URI and the cookie both belong to that exact host), sign in as `alice` / `lab-dev`, and you land on `/`. A plain `404 Not Found` there is correct: the UI is Lab 05. Check, in the same tab:
 
-```sh
-# the cookie from your browser's dev tools (Application tab: lab_session, HttpOnly)
-curl -s -b "lab_session=<value>" http://127.0.0.1:47104/auth/me
-curl -s -b "lab_session=<value>" http://127.0.0.1:47104/api/documents
-curl -s -o /dev/null -w "%{http_code}\n" -X POST -b "lab_session=<value>" http://127.0.0.1:47104/auth/logout            # 403: no CSRF header
-curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "X-Requested-With: lab" -b "lab_session=<value>" http://127.0.0.1:47104/auth/logout   # 204
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:47104/auth/me   # 401 without the cookie
+- `http://127.0.0.1:47104/auth/me` shows alice's id and her groups (`eng`, `sales`).
+- `http://127.0.0.1:47104/api/documents` shows the four documents alice may see (her draft, and the `eng` and `sales` ones). Other people's private documents are absent: row-level security still applies behind the BFF.
+- In dev tools, Application tab, the cookie `lab_session` is `HttpOnly` with `SameSite=Lax`, and `document.cookie` in the Console prints `''`: scripts on the page cannot read it.
+
+Then prove CSRF protection and logout from the Console, as one line. The expected result is `200 403 200 204 401`: signed in, logout refused without the header, still signed in, logout with the header, signed out.
+
+```js
+(async () => {
+  const s = async (u, o) => (await fetch(u, o)).status;
+  console.log(
+    await s("/auth/me"),
+    await s("/auth/logout", { method: "POST" }),
+    await s("/auth/me"),
+    await s("/auth/logout", {
+      method: "POST",
+      headers: { "X-Requested-With": "lab" },
+    }),
+    await s("/auth/me"),
+  );
+})();
 ```
 
-I could not run a real Keycloak login in my sandbox (no container engine there), so this step is the one place the guide has not been verified end to end. If anything differs, paste the output and I will correct the guide and the code.
+Verified live on 2026-12-15 on a Mac with Colima, Keycloak 26.0, the API and the BFF running together.
 
 ### Troubleshooting
 
@@ -162,11 +175,12 @@ I could not run a real Keycloak login in my sandbox (no container engine there),
 - **Port 47102 answered by another engine:** `docker --context desktop-linux compose -f infra/docker/compose.yaml down`, then `just db-up`.
 - **`ERR_PNPM_IGNORED_BUILDS`:** a new dependency wants an install script. Decide on purpose, then set it in `allowBuilds` in `pnpm-workspace.yaml`.
 - **Login loops or "Invalid redirect_uri":** Keycloak still has the old realm; recreate the container (step 8).
+- **`/auth/me` is `401` after the page sat idle for a long time:** Keycloak's SSO session idles out after about 30 minutes by default, so the BFF's refresh is refused, the BFF ends the session (as its tests require) and you sign in again. Not a bug.
 - **`Unknown or expired login attempt` (400):** the BFF restarted between login and callback (state is in memory), or you reused the callback URL.
 
 ## Mutation checks (all were run; each was caught)
 
-For `apps/bff/src`, edit, run `(cd apps/bff && pnpm test)`, then `git checkout -- apps/bff/src`.
+For `apps/bff/src`, edit, run `(cd apps/bff && pnpm test)`, then `git checkout -- apps/bff/src`. At the branch tip the BFF has 45 tests, so a single caught mutation reads `1 failed | 44 passed (45)`; the `failed` number is the one to compare.
 
 | #   | File and edit                                                                 | Expected |
 | --- | ----------------------------------------------------------------------------- | -------- |
@@ -238,4 +252,4 @@ For the engine guard, run `uv run pytest -q apps/api/tests/test_engine_guard.py`
 
 ## Report back
 
-Paste: the red and green counts for each step (steps 1 to 7, and 205 plus 45 at the tip), the output of `just engine` and of `just db-up`, the outputs of step 8's curl commands, whether the browser login worked, and any mutation result that differs from the tables.
+Paste: the red and green counts for each step (steps 1 to 7, and 205 plus 45 at the tip), the output of `just engine` and of `just db-up`, the result of the console line in step 8, whether the browser login worked, and any mutation result that differs from the tables.
