@@ -36,7 +36,7 @@ describe("the API client", () => {
 
   it("sends the CSRF header on every write", async () => {
     const seen = record();
-    await api.POST("/documents", { body: { title: "t" } });
+    await api.POST("/documents", { body: { title: "t", body: "" } });
     await api.PATCH("/documents/{document_id}", {
       params: { path: { document_id: "x" } },
       body: { title: "u" },
@@ -96,7 +96,7 @@ describe("unwrap", () => {
       ),
     );
     const error = await (async () =>
-      unwrap(await api.POST("/documents", { body: { title: "" } })))().catch((e) => e);
+      unwrap(await api.POST("/documents", { body: { title: "", body: "" } })))().catch((e) => e);
     expect(error.status).toBe(422);
     expect(error.message).toBe("title: String should have at least 1 character");
   });

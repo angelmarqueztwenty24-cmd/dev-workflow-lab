@@ -35,7 +35,7 @@ export function event(n: number, overrides: Partial<ProvenanceEvent> = {}): Prov
     id: `e0000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     trace_id: "trc_demo_one",
     task_id: "task-1",
-    kind: "task.started",
+    kind: "run_started",
     actor_id: ALICE,
     base_sha: null,
     head_sha: null,
