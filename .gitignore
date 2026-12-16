@@ -9,3 +9,8 @@ __pycache__
 .lab/
 *.duckdb
 *.duckdb.wal
+
+# Browser app build output and test artifacts
+apps/web/dist
+apps/web/playwright-report
+apps/web/test-results

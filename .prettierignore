@@ -7,3 +7,5 @@ pnpm-lock.yaml
 # Code is Biome's (ADR 0007); Prettier keeps documents and data files
 *.js
 *.ts
+*.tsx
+*.mts

@@ -141,3 +141,15 @@ ci: fmt-check py-check ts-check test
 # Run the backend for frontend on 127.0.0.1:47104 (needs `just idp-up` and `just api-dev`)
 bff-dev:
     pnpm --filter @lab/bff dev
+
+# The browser app on http://127.0.0.1:47105 (needs `just bff-dev`; see docs/labs/05-web-ui.md)
+ui-dev:
+    pnpm --filter @lab/web dev
+
+# Type-check and build the browser app into apps/web/dist
+ui-build:
+    pnpm --filter @lab/web build
+
+# End-to-end tests in a real browser against a fake backend (no Docker needed)
+ui-e2e:
+    pnpm --filter @lab/web e2e

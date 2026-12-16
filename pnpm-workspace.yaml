@@ -2,6 +2,7 @@
 # so list the JS ones explicitly instead of using a glob.
 packages:
   - apps/bff
+  - apps/web
   - packages/contracts-ts
 
 # Supply-chain safety (ADR 0007). A version must be at least a day old to be installed, and
