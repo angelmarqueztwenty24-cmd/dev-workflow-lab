@@ -32,7 +32,7 @@ jobs:
         run: mise install
 
       - name: Install dependencies
-        run: mise exec -- npm ci
+        run: mise exec -- pnpm install --frozen-lockfile
 
       - name: Install Python dependencies (locked)
         run: mise exec -- uv sync --locked --all-packages

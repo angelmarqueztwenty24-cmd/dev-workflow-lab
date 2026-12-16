@@ -4,17 +4,19 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 
 ## Roadmap
 
-| Lab  | Topic                                                         | Status  | Tag        |
-| ---- | ------------------------------------------------------------- | ------- | ---------- |
-| 00   | Toolchain: mise, just, lefthook, Renovate                     | done    | `lab-00`   |
-| 01   | Contracts-first walking skeleton (Postgres RLS, API, CLI)     | done    | `lab-01`   |
-| 01.5 | Provenance of development (append-only log, trace ids)        | done    | `lab-01-5` |
-| 02   | Access: roles, groups, ABAC, an OIDC identity provider        | done    | `lab-02`   |
-| 03   | Events and OLAP: transactional outbox, DuckDB warehouse       | current |            |
-| 04   | BFF and web: GraphQL, TanStack Query, shadcn, msw, Playwright | planned |            |
-| 05   | Observability and the security pipeline                       | planned |            |
-| 06   | Terraform, Kubernetes, release signing                        | planned |            |
-| 07   | Tauri, browser extension, Go SSH                              | planned |            |
+| Lab  | Topic                                                                | Status  | Tag        |
+| ---- | -------------------------------------------------------------------- | ------- | ---------- |
+| 00   | Toolchain: mise, just, lefthook, Renovate                            | done    | `lab-00`   |
+| 01   | Contracts-first walking skeleton (Postgres RLS, API, CLI)            | done    | `lab-01`   |
+| 01.5 | Provenance of development (append-only log, trace ids)               | done    | `lab-01-5` |
+| 02   | Access: roles, groups, ABAC, an OIDC identity provider               | done    | `lab-02`   |
+| 03   | Events and OLAP: transactional outbox, DuckDB warehouse              | done    | `lab-03`   |
+| 04   | Container engine pin, pnpm + Biome, TypeScript contracts, BFF        | current |            |
+| 05   | Web UI (Vite, React, TanStack Query, msw, Playwright), OpenTelemetry | planned |            |
+| 06   | Security pipeline, Terraform, Kubernetes, Kafka, release signing     | planned |            |
+| 07   | Tauri, browser extension, Go SSH                                     | planned |            |
+
+The numbers are a plan, not a promise. Ideas queued for later labs, each added only when it earns its place: gitleaks and osv-scanner in CI (Lab 05, they need no infrastructure); semgrep, trivy, checkov, syft, cosign, kubescape and kyverno (Lab 06); Clippy, golangci-lint and Ruff alongside Biome as those languages appear; a marimo notebook as the README for the FastAPI code; feature flags; sidecars; GraphQL only if several clients need aggregation; and a roadmap-and-drift agent skill that sets estimates, realigns when work drifts, and checks verify and harden steps.
 
 ## How to work through a lab
 
@@ -27,7 +29,7 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 
 ```sh
 mise install            # node, just, lefthook, uv
-just setup              # npm + python deps, git hooks
+just setup              # pnpm + python deps, git hooks
 just db-up              # Postgres in Docker (host port 47102)
 just migrate && just seed
 just test               # node tests + 63 python tests

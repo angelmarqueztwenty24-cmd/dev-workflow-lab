@@ -1,0 +1,24 @@
+{
+  "name": "@lab/bff",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend for frontend: holds OIDC tokens server-side and proxies the API (ADR 0008)",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "1.19.19",
+    "@lab/contracts": "workspace:*",
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "4.21.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

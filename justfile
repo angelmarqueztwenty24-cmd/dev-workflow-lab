@@ -2,11 +2,16 @@
 default:
     @just --list
 
+# Pin the container engine for every recipe (ADR 0006). Without this, `docker` goes wherever
+# `docker context use` last pointed, and Colima changes that on its own when it starts.
+# Override with LAB_DOCKER_CONTEXT=desktop-linux just db-up
+export DOCKER_CONTEXT := env("LAB_DOCKER_CONTEXT", "colima")
+
 compose := "docker compose -f infra/docker/compose.yaml"
 
 # Install dependencies and git hooks
 setup:
-    npm install
+    pnpm install
     uv sync --all-packages
     lefthook install
 
@@ -18,19 +23,30 @@ run name="world":
 
 # Format all files in place
 fmt:
-    npx prettier --write .
+    pnpm exec biome check --write .
+    pnpm exec prettier --write .
     uv run ruff format .
 
 # Check formatting without changing files
 fmt-check:
-    npx prettier --check .
+    pnpm exec biome check .
+    pnpm exec prettier --check .
     uv run ruff format --check .
 
 # --- Lab 01: database, API, contract, CLI -----------------------------------
 
-# Start local Postgres (needs Docker)
-db-up:
+# Check the container engine before starting anything (ADR 0006)
+engine:
+    uv run python -m labapi.engine before
+
+# Start local Postgres (needs the pinned engine: colima start)
+db-up: engine
     {{compose}} up -d --wait
+    uv run python -m labapi.engine after
+
+# psql inside the Postgres container, on the pinned engine: just psql -c "select 1"
+psql *args:
+    {{compose}} exec -T postgres psql -U postgres -d labdb {{args}}
 
 # Stop local Postgres (data is kept; add -v to wipe it)
 db-down:
@@ -53,7 +69,7 @@ ports:
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)
-idp-up:
+idp-up: engine
     {{compose}} --profile idp up -d idp
     bash scripts/wait-for-idp.sh
 
@@ -107,8 +123,21 @@ warehouse-rebuild:
 
 # Run all tests (Python tests need Postgres: just db-up)
 test:
-    node --test
+    node --test src
+    pnpm -r --if-present test
     uv run pytest
 
+# Type-check the TypeScript packages
+ts-check:
+    pnpm -r --if-present typecheck
+
+# Regenerate the TypeScript types from the OpenAPI contract
+gen-ts:
+    pnpm --filter @lab/contracts generate
+
 # Everything CI runs
-ci: fmt-check py-check test
+ci: fmt-check py-check ts-check test
+
+# Run the backend for frontend on 127.0.0.1:47104 (needs `just idp-up` and `just api-dev`)
+bff-dev:
+    pnpm --filter @lab/bff dev

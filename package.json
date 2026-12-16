@@ -5,6 +5,8 @@
   "description": "Lab project for mise, just, lefthook and Renovate",
   "license": "MIT",
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "prettier": "3.10.2"
-  }
+  },
+  "packageManager": "pnpm@12.25.1"
 }
