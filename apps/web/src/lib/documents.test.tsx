@@ -41,9 +41,10 @@ describe("useDeleteDocument", () => {
     const { list, del } = setup();
     await waitFor(() => expect(titles(list)).toEqual(["Document 1", "Document 2"]));
     server.use(
-      http.delete("*/api/documents/:id", () =>
-        HttpResponse.json({ detail: "no" }, { status: 400 }),
-      ),
+      http.delete("*/api/documents/:id", async () => {
+        await delay(150);
+        return HttpResponse.json({ detail: "no" }, { status: 400 });
+      }),
       // The follow-up refetch never answers, so only the rollback can bring the row back.
       http.get("*/api/documents", async () => {
         await delay("infinite");
