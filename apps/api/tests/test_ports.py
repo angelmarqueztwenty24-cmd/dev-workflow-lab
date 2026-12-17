@@ -28,6 +28,7 @@ CHECKED_FILES = [
     ROOT / "scripts" / "get-token.sh",
     ROOT / "scripts" / "wait-for-idp.sh",
     ROOT / "apps" / "bff" / "src" / "config.ts",
+    ROOT / "apps" / "web" / "vite.config.ts",
 ]
 
 LOCAL_PORT = re.compile(r"127\.0\.0\.1:(?:\$\{\w+:-)?(\d+)")
@@ -53,10 +54,16 @@ def text(path: Path) -> str:
     return path.read_text()
 
 
-def test_the_registry_names_four_services_inside_the_block(registry: dict[str, int]) -> None:
-    assert set(registry) == {"LAB_PORT_API", "LAB_PORT_PG", "LAB_PORT_IDP", "LAB_PORT_BFF"}
+def test_the_registry_names_five_services_inside_the_block(registry: dict[str, int]) -> None:
+    assert set(registry) == {
+        "LAB_PORT_API",
+        "LAB_PORT_PG",
+        "LAB_PORT_IDP",
+        "LAB_PORT_BFF",
+        "LAB_PORT_WEB",
+    }
     assert all(port in BLOCK for port in registry.values())
-    assert len(set(registry.values())) == 4
+    assert len(set(registry.values())) == 5
 
 
 def test_the_bff_defaults_use_the_registered_ports(registry: dict[str, int]) -> None:
@@ -65,6 +72,19 @@ def test_the_bff_defaults_use_the_registered_ports(registry: dict[str, int]) -> 
     assert f"127.0.0.1:{bff}" in config
     assert f"127.0.0.1:{registry['LAB_PORT_API']}" in config
     assert f"127.0.0.1:{registry['LAB_PORT_IDP']}/realms/lab" in config
+    # Since Lab 05 the browser enters through the web app, so that is the public address.
+    assert f"127.0.0.1:{registry['LAB_PORT_WEB']}" in config
+
+
+def test_the_web_dev_server_listens_on_its_port_and_proxies_to_the_bff(
+    registry: dict[str, int],
+) -> None:
+    vite = text(ROOT / "apps" / "web" / "vite.config.ts")
+    assert f"?? {registry['LAB_PORT_WEB']}" in vite
+    assert f"127.0.0.1:{registry['LAB_PORT_BFF']}" in vite
+    assert 'host: "127.0.0.1"' in vite
+    # The browser only ever talks to one origin: both prefixes go through the proxy.
+    assert '"/auth"' in vite and '"/api"' in vite
 
 
 def test_every_127_0_0_1_port_in_the_repo_is_inside_the_block() -> None:

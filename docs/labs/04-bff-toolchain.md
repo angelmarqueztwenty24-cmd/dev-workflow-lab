@@ -142,7 +142,7 @@ just api-dev
 just bff-dev                    # bff listening on http://127.0.0.1:47104
 ```
 
-Then in a browser open `http://127.0.0.1:47104/auth/login` (use `127.0.0.1`, not `localhost`: the registered redirect URI and the cookie both belong to that exact host), sign in as `alice` / `lab-dev`, and you land on `/`. A plain `404 Not Found` there is correct: the UI is Lab 05. Check, in the same tab:
+Then in a browser open `http://127.0.0.1:47104/auth/login` (use `127.0.0.1`, not `localhost`: the registered redirect URI and the cookie both belong to that exact host), sign in as `alice` / `lab-dev`, and you land on `/`. A plain `404 Not Found` there is correct: the UI is Lab 05, which makes `http://127.0.0.1:47105` the door (this URL keeps working because the realm lists both callbacks). Check, in the same tab:
 
 - `http://127.0.0.1:47104/auth/me` shows alice's id and her groups (`eng`, `sales`).
 - `http://127.0.0.1:47104/api/documents` shows the four documents alice may see (her draft, and the `eng` and `sales` ones). Other people's private documents are absent: row-level security still applies behind the BFF.

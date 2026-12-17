@@ -7,9 +7,15 @@ describe("loadConfig", () => {
     expect(port).toBe(47104);
     expect(config.issuer).toBe("http://127.0.0.1:47103/realms/lab");
     expect(config.apiBaseUrl).toBe("http://127.0.0.1:47101");
-    expect(config.redirectUri).toBe("http://127.0.0.1:47104/auth/callback");
+    // The browser enters through the web app (Lab 05), which proxies /auth to this server.
+    expect(config.redirectUri).toBe("http://127.0.0.1:47105/auth/callback");
     expect(config.clientId).toBe("lab-bff");
     expect(config.cookieSecure).toBe(false);
+  });
+
+  it("can be reached directly on its own port by setting the public URL", () => {
+    const { config } = loadConfig({ LAB_BFF_PUBLIC_URL: "http://127.0.0.1:47104" });
+    expect(config.redirectUri).toBe("http://127.0.0.1:47104/auth/callback");
   });
 
   it("derives the Keycloak endpoints from the issuer", () => {

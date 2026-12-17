@@ -5,9 +5,11 @@ export interface Loaded {
   port: number;
 }
 
-// The address Keycloak knows (redirect URI in infra/keycloak/lab-realm.json). Changing the
-// listening port alone does not change it; set LAB_BFF_PUBLIC_URL and the realm together.
-const DEFAULT_PUBLIC_URL = "http://127.0.0.1:47104";
+// The address the browser uses, and the one Keycloak knows (redirect URIs in
+// infra/keycloak/lab-realm.json). Since Lab 05 that is the web app, which proxies /auth and
+// /api to this server. To reach the BFF directly set LAB_BFF_PUBLIC_URL=http://127.0.0.1:47104
+// (also registered). Changing the listening port alone changes neither.
+const DEFAULT_PUBLIC_URL = "http://127.0.0.1:47105";
 
 /**
  * Settings come from the environment. The defaults match the local stack and the registered

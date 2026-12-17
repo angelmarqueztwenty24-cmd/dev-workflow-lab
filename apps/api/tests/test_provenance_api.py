@@ -63,3 +63,31 @@ def test_the_log_requires_an_identity(api_client: TestClient) -> None:
 def test_there_is_no_way_to_edit_or_delete_events(api_client: TestClient) -> None:
     assert api_client.patch("/provenance", headers=as_user("alice")).status_code == 405
     assert api_client.delete("/provenance", headers=as_user("alice")).status_code == 405
+
+
+def test_the_demo_trace_loads_and_reads_back_in_order(
+    api_client: TestClient, admin_conninfo: str
+) -> None:
+    # `just seed-demo` gives the Activity page something to show. Loading it twice must not
+    # duplicate events, and the timeline must come back oldest first with the lifecycle kinds.
+    from pathlib import Path
+
+    from labapi.db_admin import run_sql_file
+
+    demo = Path(__file__).resolve().parents[3] / "db" / "seed" / "demo-trace.sql"
+    run_sql_file(admin_conninfo, demo)
+    run_sql_file(admin_conninfo, demo)
+    response = api_client.get(
+        "/provenance", params={"trace_id": "trc_demo_one"}, headers=as_user("dave")
+    )
+    assert response.status_code == 200
+    events = response.json()
+    assert [e["kind"] for e in events] == [
+        "run_started",
+        "commit",
+        "pr_opened",
+        "review_approved",
+        "ci_passed",
+        "deployed",
+    ]
+    assert {e["actor_id"] for e in events} <= {str(USERS["alice"]), str(USERS["bob"])}

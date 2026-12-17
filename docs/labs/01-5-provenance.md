@@ -179,14 +179,14 @@ PGPASSWORD=app_user psql -h 127.0.0.1 -p 55432 -U app_user labdb -c "UPDATE prov
 **Not necessary yet:**
 
 - Tamper evidence (a hash chain where each row stores the hash of the previous one). Privileges stop the application role from editing history; they do not stop a database admin. Add the chain when someone other than you reads this log for audit. Optional stretch exercise below.
-- A Trace-ID per request. This lab traces _development_ work. Request tracing belongs to OpenTelemetry in Lab 05.
+- A Trace-ID per request. This lab traces _development_ work. Request tracing belongs to OpenTelemetry in Lab 07.
 - A `(created_at DESC, id DESC)` index for pagination, and the corrected viewer 403 message: both noted as follow-ups, neither blocks this lab.
 
 **Better or existing solutions you should know about (use them when this outgrows a lab):**
 
 - **SLSA and in-toto attestations**: a standard format for "this artifact was built from this source by this builder". Your `ci_passed`, `deployed` and `pr_opened` events map onto it.
 - **GitHub artifact attestations** and **sigstore `gitsign`**: signed provenance and keyless signed commits. A `Trace-ID` trailer says which work a commit belongs to; a signature says who really made it. They are complementary, and signing is the real answer to "git author can be forged".
-- **OpenTelemetry**: the standard for request and response traces. Reuse its trace-id idea when Lab 05 arrives; do not invent a second system.
+- **OpenTelemetry**: the standard for request and response traces. Reuse its trace-id idea when Lab 07 arrives; do not invent a second system.
 
 The table here is intentionally small and local so you can see every moving part. Expect to replace the storage and keep the contract (trace id, actor, SHAs, kind).
 

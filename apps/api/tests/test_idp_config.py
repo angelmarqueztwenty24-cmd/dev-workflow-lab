@@ -73,9 +73,14 @@ def test_the_bff_client_is_confidential_code_flow_with_pkce(realm: dict[str, Any
     assert client["attributes"]["pkce.code.challenge.method"] == "S256"
 
 
-def test_the_bff_client_redirects_only_to_the_bff_callback(realm: dict[str, Any]) -> None:
+def test_the_bff_client_redirects_only_to_the_two_exact_callbacks(realm: dict[str, Any]) -> None:
     client = next(c for c in realm["clients"] if c["clientId"] == "lab-bff")
-    assert client["redirectUris"] == ["http://127.0.0.1:47104/auth/callback"]
+    # 47105 is the web app (Vite proxies /auth to the BFF); 47104 is the BFF reached directly.
+    assert client["redirectUris"] == [
+        "http://127.0.0.1:47105/auth/callback",
+        "http://127.0.0.1:47104/auth/callback",
+    ]
+    assert not any("*" in uri for uri in client["redirectUris"])
     assert client.get("webOrigins", []) == []
 
 

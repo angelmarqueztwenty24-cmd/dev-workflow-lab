@@ -60,6 +60,10 @@ migrate:
 seed:
     uv run python -m labapi.db_admin seed db/seed/matrix.sql
 
+# The users matrix plus one demo trace (trc_demo_one) so the Activity page has a timeline
+seed-demo: seed
+    uv run python -m labapi.db_admin apply db/seed/demo-trace.sql
+
 # Show the ports this repo owns and whether anything is listening on them
 ports:
     @grep -v '^#' infra/ports.env
@@ -141,3 +145,15 @@ ci: fmt-check py-check ts-check test
 # Run the backend for frontend on 127.0.0.1:47104 (needs `just idp-up` and `just api-dev`)
 bff-dev:
     pnpm --filter @lab/bff dev
+
+# The browser app on http://127.0.0.1:47105 (needs `just bff-dev`; see docs/labs/05-web-ui.md)
+ui-dev:
+    pnpm --filter @lab/web dev
+
+# Type-check and build the browser app into apps/web/dist
+ui-build:
+    pnpm --filter @lab/web build
+
+# Browser tests against a fake BFF, no Docker needed (once: pnpm --filter @lab/web exec playwright install chromium)
+ui-e2e:
+    pnpm --filter @lab/web e2e
