@@ -12,7 +12,7 @@ export function App() {
       <BrowserRouter>
         <AppRoutes />
       </BrowserRouter>
-      <Toaster richColors />
+      <Toaster />
     </QueryClientProvider>
   );
 }

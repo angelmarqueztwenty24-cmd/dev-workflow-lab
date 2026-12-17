@@ -256,6 +256,9 @@ importers:
         specifier: 1.4.0
         version: 1.4.0
     devDependencies:
+      '@hono/node-server':
+        specifier: 1.19.19
+        version: 1.19.19(hono@4.13.23)
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0
@@ -286,6 +289,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: 6.3.0
         version: 6.3.0(vite@8.4.0(@types/node@24.19.5)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.1))
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: 31.0.1
         version: 31.0.1
@@ -295,6 +301,9 @@ importers:
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
+      tsx:
+        specifier: 4.21.1
+        version: 4.21.1
       typescript:
         specifier: 5.9.3
         version: 5.9.3

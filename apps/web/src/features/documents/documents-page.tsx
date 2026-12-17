@@ -84,7 +84,7 @@ export function DocumentsPage() {
         )}
       </div>
 
-      <Card>
+      <Card className="overflow-hidden py-0">
         <CardContent className="p-0">
           {query.isPending ? (
             <div role="status" aria-label="Loading documents" className="space-y-3 p-6">
@@ -129,7 +129,7 @@ export function DocumentsPage() {
                 {docs.map((d) => {
                   const mine = d.owner_id === me?.user_id;
                   return (
-                    <TableRow key={d.id}>
+                    <TableRow key={d.id} className="h-14">
                       <TableCell className="font-medium">{d.title}</TableCell>
                       <TableCell>
                         <Badge variant={d.group_id ? "secondary" : "outline"}>
