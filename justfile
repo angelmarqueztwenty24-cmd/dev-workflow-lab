@@ -60,6 +60,10 @@ migrate:
 seed:
     uv run python -m labapi.db_admin seed db/seed/matrix.sql
 
+# The users matrix plus one demo trace (trc_demo_one) so the Activity page has a timeline
+seed-demo: seed
+    uv run python -m labapi.db_admin apply db/seed/demo-trace.sql
+
 # Show the ports this repo owns and whether anything is listening on them
 ports:
     @grep -v '^#' infra/ports.env

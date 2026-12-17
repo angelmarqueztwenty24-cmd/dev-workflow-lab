@@ -67,11 +67,16 @@ def main() -> None:
     migrate.add_argument("directory", type=Path)
     seed = sub.add_parser("seed", help="run a seed file (replaces existing rows)")
     seed.add_argument("file", type=Path)
+    apply = sub.add_parser("apply", help="run a SQL file as-is (no truncate), e.g. demo data")
+    apply.add_argument("file", type=Path)
     args = parser.parse_args()
 
     if args.command == "migrate":
         applied = apply_migrations(admin_url(), args.directory)
         print("applied:", ", ".join(applied) if applied else "nothing to do")
+    elif args.command == "apply":
+        run_sql_file(admin_url(), args.file)
+        print(f"applied {args.file}")
     else:
         with psycopg.connect(admin_url(), autocommit=True) as conn:
             conn.execute("TRUNCATE users, groups, memberships, documents, outbox_events CASCADE")
