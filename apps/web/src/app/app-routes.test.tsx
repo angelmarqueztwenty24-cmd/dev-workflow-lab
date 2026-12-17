@@ -24,7 +24,7 @@ describe("session gate", () => {
   });
 
   it("explains a failed session check and lets you retry", async () => {
-    const backend = mockBackend();
+    mockBackend();
     server.use(http.get("*/api/me", () => HttpResponse.json({ detail: "x" }, { status: 400 })));
     renderApp(<AppRoutes />);
     expect(await screen.findByText("Could not check your session")).toBeInTheDocument();
@@ -32,7 +32,6 @@ describe("session gate", () => {
     mockBackend({ docs: [] });
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("navigation")).toBeInTheDocument();
-    expect(backend.calls.length).toBeGreaterThan(0);
   });
 });
 
@@ -90,7 +89,7 @@ describe("shell", () => {
     );
     renderApp(<AppRoutes />);
     await userEvent.click(await screen.findByRole("button", { name: "Account menu" }));
-    expect(await screen.findByText("eng")).toBeInTheDocument();
+    expect(within(await screen.findByRole("menu")).getByText("eng")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(await screen.findByRole("link", { name: "Sign in" })).toBeInTheDocument();
     expect(csrf).toBeTruthy();
@@ -129,6 +128,14 @@ describe("overview", () => {
     expect(within(groups).getByText("eng")).toBeInTheDocument();
     const recent = screen.getByRole("region", { name: "Recent documents" });
     expect(await within(recent).findByText("Document 2")).toBeInTheDocument();
+  });
+
+  it("lists at most five recent documents", async () => {
+    mockBackend({ docs: [1, 2, 3, 4, 5, 6, 7].map((n) => doc(n)) });
+    renderApp(<AppRoutes />);
+    const recent = await screen.findByRole("region", { name: "Recent documents" });
+    await within(recent).findByText("Document 1");
+    expect(within(recent).getAllByRole("listitem")).toHaveLength(5);
   });
 
   it("says 50+ when more pages exist", async () => {

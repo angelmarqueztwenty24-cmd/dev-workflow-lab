@@ -1,10 +1,18 @@
-import { Button } from "@/components/ui/button";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { BrowserRouter } from "react-router";
+import { AppRoutes } from "@/app/app-routes.tsx";
+import { Toaster } from "@/components/ui/sonner.tsx";
+import { createQueryClient } from "@/lib/query-client.ts";
 
 export function App() {
+  const [client] = useState(() => createQueryClient());
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4">
-      <h1 className="font-semibold text-2xl tracking-tight">Lab console</h1>
-      <Button>Hello</Button>
-    </main>
+    <QueryClientProvider client={client}>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+      <Toaster richColors />
+    </QueryClientProvider>
   );
 }
