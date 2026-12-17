@@ -30,7 +30,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: "pnpm exec vite",
+      command: "pnpm exec vite --bypass-lock",
+      // --bypass-lock: Vite allows one dev server per project, and yours (just ui-dev) may be running.
       url: `http://127.0.0.1:${WEB}`,
       env: { LAB_WEB_PORT: String(WEB), LAB_BFF_URL: `http://127.0.0.1:${BFF}` },
       reuseExistingServer: false,

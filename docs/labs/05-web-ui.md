@@ -159,6 +159,7 @@ Open `http://127.0.0.1:47105` (use `127.0.0.1`, not `localhost`), click Sign in,
 - **"Invalid parameter: redirect_uri":** Keycloak imports the realm only when its container is created. Run `just idp-down` and `just idp-up`, then check `docker exec dev-workflow-lab-idp-1 grep -c 47105 /opt/keycloak/data/import/lab-realm.json` prints 2.
 - **"Could not check your session (502)":** the web server cannot reach the BFF. Is `just bff-dev` running? `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:47104/auth/me` should print 401.
 - **You still see "Lab console / Hello":** your checkout is behind. `git pull`.
+- **`just ui-e2e` says "Found another Vite dev process for this project":** Vite 8 allows one dev server per project, even on another port, and `just ui-dev` is running. The test config now starts its own with `--bypass-lock`, so pull the latest. (Stopping `ui-dev` first also works.)
 - **Several `just` commands in one terminal:** `api-dev`, `bff-dev` and `ui-dev` never return; each needs its own tab. `Address already in use` means that one is already running.
 - **Idle for about 30 minutes, then 401:** Keycloak's SSO session expired, the BFF could not refresh, and ended your session. That is by design: sign in again.
 
