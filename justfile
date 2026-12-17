@@ -154,7 +154,6 @@ ui-dev:
 ui-build:
     pnpm --filter @lab/web build
 
-# End-to-end tests in a real browser against a fake backend (no Docker needed)
-# Browser tests against a fake BFF (needs: pnpm --filter @lab/web exec playwright install chromium)
+# Browser tests against a fake BFF, no Docker needed (once: pnpm --filter @lab/web exec playwright install chromium)
 ui-e2e:
     pnpm --filter @lab/web e2e
