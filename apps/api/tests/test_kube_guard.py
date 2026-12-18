@@ -10,14 +10,16 @@ injected `run` function.
 import json
 import shutil
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import pytest
 from labapi.kube import check_vm
 from labapi.testing import ROOT
 
 
-def machine(answer: tuple[int, str], *, calls: list[list[str]] | None = None):
+def machine(
+    answer: tuple[int, str], *, calls: list[list[str]] | None = None
+) -> Callable[[Sequence[str]], tuple[int, str]]:
     def run(command: Sequence[str]) -> tuple[int, str]:
         if calls is not None:
             calls.append(list(command))
