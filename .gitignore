@@ -14,3 +14,6 @@ __pycache__
 apps/web/dist
 apps/web/playwright-report
 apps/web/test-results
+
+# This repo's own kubeconfig (just kube-up): never commit cluster credentials
+.kube/

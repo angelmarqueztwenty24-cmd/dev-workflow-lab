@@ -75,8 +75,13 @@ ports:
 # The cluster is called `dwl` and every command names it. Do not use bare `kubectl` for this
 # repo: your current context may point at another project's cluster (ADR 0010).
 
+# This repo's own kubeconfig. `kind create cluster` would otherwise rewrite ~/.kube/config and
+# make `dwl` the current context for every other project on the machine.
+export KUBECONFIG := justfile_directory() / ".kube" / "config"
+
 # Create the local cluster (one control plane, one worker) and wait until it is ready
 kube-up: engine
+    mkdir -p .kube
     kind create cluster --name dwl --config infra/k8s/kind-config.yaml
     kubectl --context kind-dwl wait --for=condition=Ready nodes --all --timeout=180s
 

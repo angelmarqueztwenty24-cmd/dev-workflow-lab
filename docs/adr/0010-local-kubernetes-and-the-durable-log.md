@@ -21,7 +21,7 @@ Lab 06 builds a durable fan-out pipeline: events enter a log, and independent co
 ## Consequences
 
 - Nothing in this repo may call `kubectl` without a context. The test makes that mechanical.
-- The old `lab` cluster is untouched. To save memory while working here, stop its containers (`docker stop` on its nodes) instead of deleting it.
+- The old `lab` cluster is untouched, and so is `~/.kube/config`: this repo uses its own kubeconfig at `.kube/config` (git-ignored), because `kind create cluster` would otherwise make `dwl` the current context for every other project. Both clusters can run side by side (about 1.2 GiB for `lab`, 3 to 3.5 GiB expected for `dwl` with Kafka).
 - A cluster plus Kafka is the heaviest thing this repo runs. `just kube-down` removes only `dwl`.
 
 ## Alternatives considered
