@@ -70,6 +70,24 @@ ports:
     @echo "listening in 47100-47199:"
     @lsof -nP -iTCP:47100-47199 -sTCP:LISTEN || echo "  (nothing)"
 
+# --- Lab 06: local Kubernetes (kind inside Colima) ------------------------------
+#
+# The cluster is called `dwl` and every command names it. Do not use bare `kubectl` for this
+# repo: your current context may point at another project's cluster (ADR 0010).
+
+# Create the local cluster (one control plane, one worker) and wait until it is ready
+kube-up: engine
+    kind create cluster --name dwl --config infra/k8s/kind-config.yaml
+    kubectl --context kind-dwl wait --for=condition=Ready nodes --all --timeout=180s
+
+# Delete this repo's cluster (only `dwl`, never anything else)
+kube-down:
+    kind delete cluster --name dwl
+
+# Show the nodes of this repo's cluster
+kube-status:
+    kubectl --context kind-dwl get nodes -o wide
+
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)

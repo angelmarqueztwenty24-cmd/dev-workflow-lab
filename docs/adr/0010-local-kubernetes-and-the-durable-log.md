@@ -1,0 +1,31 @@
+# 0010: a small kind cluster named `dwl`, and Kafka as the durable log
+
+Status: Accepted (Lab 06, first part)
+
+## Context
+
+Lab 06 builds a durable fan-out pipeline: events enter a log, and independent consumer groups store them, raise alarms and watch for silence. It needs a Kafka-compatible log and somewhere to run it that behaves like a real cluster. The author's machine runs Colima with 4 CPUs and 8 GiB, shared with this repo's Postgres and Keycloak, and it already has a kind cluster named `lab` from another project, with `kubectl`'s current context pointing at it.
+
+## Decisions
+
+**1. The cluster is named `dwl`, and every command names it.** A bare `kubectl apply` goes to whatever context is current, which today is the other project's cluster. All `kind`, `kubectl` and (later) `helm` lines in the `justfile` pass `--name dwl`, `--context kind-dwl` or `--kube-context kind-dwl`, and a test fails when one does not. `kube-up` runs the container-engine guard from ADR 0006 first. This is the same idea as the engine pin: do not trust ambient state.
+
+**2. One control plane, one worker.** Each kind node is a container with its own overhead. Three nodes plus Kafka plus Postgres and Keycloak would not fit comfortably in 8 GiB, and a second worker teaches nothing the first does not. The config says how to grow (raise the VM first). Pod anti-affinity and node failure drills can wait for a bigger machine.
+
+**3. The config lives in this repo.** `infra/k8s/kind-config.yaml` is the source of truth, and its one published port (NodePort 30080 to `127.0.0.1:47180`) is registered in `infra/ports.env` like every other port.
+
+**4. Kafka in KRaft mode, run by the Strimzi operator, is the main path.** KRaft removes ZooKeeper, one fewer thing to run. Strimzi is the common Kubernetes-native way to run Kafka and works with plain Helm and custom resources. Redpanda is a single-binary, Kafka-compatible broker that is lighter on a laptop; because both speak the Kafka protocol, client code does not change, so Redpanda stays a named, tested-in-your-head alternative and not a second path to maintain.
+
+**5. The Python client is `confluent-kafka`.** It exposes the settings the lab is about: an idempotent producer, `acks=all`, manual offset commits after the database commit. The `aiokafka` client in the reference project hides some of them.
+
+## Consequences
+
+- Nothing in this repo may call `kubectl` without a context. The test makes that mechanical.
+- The old `lab` cluster is untouched. To save memory while working here, stop its containers (`docker stop` on its nodes) instead of deleting it.
+- A cluster plus Kafka is the heaviest thing this repo runs. `just kube-down` removes only `dwl`.
+
+## Alternatives considered
+
+- **minikube, k3d, MicroK8s:** all fine. kind matches how most CI systems run Kubernetes and the author already uses it.
+- **Kafka in Compose, no Kubernetes:** simpler, and a good fit for a pure Kafka lesson. It would skip what Lab 06 is also for: operators, autoscaling on lag (KEDA) and manifests that move to a cloud cluster unchanged.
+- **Redpanda as the main path:** easier on memory; Strimzi was chosen because it teaches the operator pattern and the Kafka configuration names the rest of the world uses.
