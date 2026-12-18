@@ -90,3 +90,20 @@ def test_every_kubectl_and_helm_line_in_the_justfile_pins_its_context() -> None:
 def test_cluster_creation_checks_the_container_engine_first() -> None:
     deps = [dep["recipe"] for dep in justfile()["recipes"]["kube-up"]["dependencies"]]
     assert "engine" in deps
+
+
+@needs_just
+def test_the_repo_has_its_own_kubeconfig_so_the_global_one_is_never_touched() -> None:
+    # `kind create cluster` rewrites ~/.kube/config and makes the new cluster current. That
+    # would silently redirect a bare `kubectl` in every other project on this machine.
+    assignments = justfile()["assignments"]
+    assert "KUBECONFIG" in assignments
+    assert assignments["KUBECONFIG"]["export"] is True
+    gitignore = (ROOT / ".gitignore").read_text().splitlines()
+    assert ".kube/" in gitignore
+
+
+@needs_just
+def test_kube_up_creates_the_kubeconfig_folder_first() -> None:
+    first = recipe_lines("kube-up")[0]
+    assert "mkdir -p .kube" in first
