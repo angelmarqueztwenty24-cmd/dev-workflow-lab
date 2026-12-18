@@ -29,3 +29,9 @@ Lab 06 builds a durable fan-out pipeline: events enter a log, and independent co
 - **minikube, k3d, MicroK8s:** all fine. kind matches how most CI systems run Kubernetes and the author already uses it.
 - **Kafka in Compose, no Kubernetes:** simpler, and a good fit for a pure Kafka lesson. It would skip what Lab 06 is also for: operators, autoscaling on lag (KEDA) and manifests that move to a cloud cluster unchanged.
 - **Redpanda as the main path:** easier on memory; Strimzi was chosen because it teaches the operator pattern and the Kafka configuration names the rest of the world uses.
+
+## A failure seen in the first live run
+
+With the old `lab` cluster already running, `just kube-up` created the control plane and then waited four minutes for the worker's kubelet, which never became healthy, and `kind` deleted both nodes. The cause was the Colima VM's `fs.inotify.max_user_instances`, 128 by default, which two clusters exhaust. Raising it to 1024 fixed it, and the second attempt took 37 seconds.
+
+`just kube-up` now runs `just kube-prereqs` first (`labapi.kube`), which reads the limit from the VM and, below 512, stops with the exact command to run. To keep the setting across VM restarts, add to the Colima configuration (`colima start --edit`) a `provision` entry that runs `sysctl -w fs.inotify.max_user_instances=1024` in system mode. Editing that global file also protects other projects on the same VM, so it is the author's choice, not something this repo does for them.

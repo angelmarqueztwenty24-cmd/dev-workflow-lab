@@ -79,8 +79,12 @@ ports:
 # make `dwl` the current context for every other project on the machine.
 export KUBECONFIG := justfile_directory() / ".kube" / "config"
 
+# Check the Colima VM can run two Kubernetes clusters side by side (inotify limit)
+kube-prereqs:
+    uv run python -m labapi.kube
+
 # Create the local cluster (one control plane, one worker) and wait until it is ready
-kube-up: engine
+kube-up: engine kube-prereqs
     mkdir -p .kube
     kind create cluster --name dwl --config infra/k8s/kind-config.yaml
     kubectl --context kind-dwl wait --for=condition=Ready nodes --all --timeout=180s
