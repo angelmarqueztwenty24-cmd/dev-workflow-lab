@@ -164,3 +164,45 @@ def test_an_outcome_cannot_overwrite_a_row_someone_else_already_finished(
     repo.mark_sent(d)
     repo.fail(d, "late loser")
     assert row(conninfo, d.alarm_id, "sms")[0] == "sent"
+
+
+def test_a_worker_claims_around_rows_another_worker_has_locked(
+    seeded_deliveries: tuple[str, list[Alarm]],
+) -> None:
+    """Deterministic version of the race: one connection holds locks open on two rows while a
+    worker claims. With SKIP LOCKED the worker gets the other two at once. Without it the worker
+    would wait on the locks, and here the wait is cut to one second so the test fails fast."""
+    from psycopg.conninfo import make_conninfo
+
+    conninfo, _ = seeded_deliveries
+    impatient = make_conninfo(conninfo, options="-c lock_timeout=1000")
+    with psycopg.connect(conninfo) as holder:
+        held = holder.execute(
+            "SELECT alarm_id FROM alarm_deliveries WHERE channel = 'sms' "
+            "ORDER BY next_attempt_at LIMIT 2 FOR UPDATE"
+        ).fetchall()
+        got = PgDeliveryRepo(impatient).claim("sms", 4, 60)
+    assert len(got) == 2
+    assert not {d.alarm_id for d in got} & {r[0] for r in held}
+
+
+def test_a_late_send_report_cannot_undo_a_failure(
+    seeded_deliveries: tuple[str, list[Alarm]],
+) -> None:
+    conninfo, _ = seeded_deliveries
+    repo = PgDeliveryRepo(conninfo)
+    d = repo.claim("sms", 1, 0)[0]
+    repo.fail(d, "gave up")
+    repo.mark_sent(d)
+    assert row(conninfo, d.alarm_id, "sms") == ("failed", 1, "gave up")
+
+
+def test_a_late_retry_cannot_change_a_delivery_that_was_sent(
+    seeded_deliveries: tuple[str, list[Alarm]],
+) -> None:
+    conninfo, _ = seeded_deliveries
+    repo = PgDeliveryRepo(conninfo)
+    d = repo.claim("sms", 1, 0)[0]
+    repo.mark_sent(d)
+    repo.retry(d, "late", 60)
+    assert row(conninfo, d.alarm_id, "sms") == ("sent", 1, None)

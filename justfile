@@ -134,6 +134,11 @@ alarm-consumer:
 delivery-count:
     {{compose}} exec -T postgres psql -U postgres -d labdb -c "select channel, status, count(*) as n, count(distinct alarm_id) as alarms from alarm_deliveries group by channel, status order by channel"
 
+# Run the channel workers (sms, email, push) against simulated providers
+# Try: just notifier --fail sms=1.0   (sms breaker opens, email and push carry on)
+notifier *args:
+    uv run python -m labapi.notifier {{args}}
+
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)

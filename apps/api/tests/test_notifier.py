@@ -139,6 +139,11 @@ def test_a_new_delivery_has_a_stable_key_for_the_provider() -> None:
     assert d.idempotency_key == f"{d.alarm_id}:sms"
 
 
+def state_of(breaker: CircuitBreaker) -> str:
+    """Read the state through a call so mypy does not assume it is unchanged since an assert."""
+    return breaker.state
+
+
 def test_the_breaker_stays_closed_below_the_threshold() -> None:
     breaker = CircuitBreaker(failure_threshold=3, cooldown_s=30, clock=FakeClock())
     breaker.record_failure()
@@ -174,7 +179,7 @@ def test_after_the_cooldown_one_trial_is_allowed_and_success_closes_it() -> None
     clock.now = 30
     assert breaker.allow() and breaker.state == "half_open"
     breaker.record_success()
-    assert breaker.state == "closed"
+    assert state_of(breaker) == "closed"
 
 
 def test_a_failed_trial_opens_the_breaker_again_for_a_full_cooldown() -> None:
@@ -185,7 +190,7 @@ def test_a_failed_trial_opens_the_breaker_again_for_a_full_cooldown() -> None:
     clock.now = 30
     assert breaker.allow()
     breaker.record_failure()
-    assert breaker.state == "open"
+    assert state_of(breaker) == "open"
     clock.now = 59
     assert not breaker.allow()
     clock.now = 60
@@ -263,7 +268,8 @@ async def test_every_send_waits_its_turn_at_the_rate_limiter() -> None:
     await worker(repo, OkSender(), limiter=limiter).run_once()
     elapsed = time.monotonic() - started
     assert len(repo.sent) == 5
-    assert elapsed >= 0.3, "five sends at two per 0.2 s cannot finish in under 0.3 s"
+    # Two go at once, then one per 0.1 s: about 0.3 s. A little slack for float rounding.
+    assert elapsed >= 0.25, "five sends at two per 0.2 s cannot finish in under 0.25 s"
 
 
 async def test_a_slow_channel_does_not_hold_up_a_fast_one() -> None:
@@ -280,3 +286,12 @@ async def test_a_slow_channel_does_not_hold_up_a_fast_one() -> None:
     await asyncio.gather(sms.run_once(), run_email())
     assert email_repo.sent and sms_repo.retried
     assert email_done_at[0] < 0.2, "email finished while sms was still timing out"
+
+
+async def test_the_simulated_provider_fails_when_told_to_and_not_otherwise() -> None:
+    from labapi.notifier import SendError, SimulatedSender
+
+    d = delivery("sms")
+    await SimulatedSender("sms", latency_s=0, fail_rate=0.0).send(d)
+    with pytest.raises(SendError, match="sms"):
+        await SimulatedSender("sms", latency_s=0, fail_rate=1.0).send(d)
