@@ -44,9 +44,11 @@ db-up: engine
     {{compose}} up -d --wait
     uv run python -m labapi.engine after
 
-# psql inside the Postgres container, on the pinned engine: just psql -c "select 1"
+# psql inside the Postgres container, on the pinned engine: just psql -c "select count(*) from outbox_events"
+# Positional arguments keep each argument whole (parentheses, quotes and spaces survive).
+[positional-arguments]
 psql *args:
-    {{compose}} exec -T postgres psql -U postgres -d labdb {{args}}
+    {{compose}} exec -T postgres psql -U postgres -d labdb "$@"
 
 # Stop local Postgres (data is kept; add -v to wipe it)
 db-down:
