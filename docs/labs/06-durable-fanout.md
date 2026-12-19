@@ -203,13 +203,13 @@ shows `email sent 8`, `push sent 8` and SMS rows held back. The breaker opens, t
 
 ### What the live run showed
 
-On a real run the oldest SMS delivery used up its fourth attempt during the outage and was marked `failed` for good, although the alarm itself was fine. Each half-open trial picks the oldest row, so a long outage burns that row's attempts. Real systems expire deliveries by **age** ("too old to be useful"), not by attempt count. For the lab the remedy is an operator command, once the provider is fixed:
+On a real run, a few minutes of SMS outage left **4 of the 8 SMS deliveries** marked `failed` for good (four attempts each), although the alarms themselves were fine. Each half-open trial picks the oldest rows, so a long outage burns their attempts. Real systems expire deliveries by **age** ("too old to be useful"), not by attempt count. For the lab the remedy is an operator command, once the provider is fixed:
 
 ```sh
 just delivery-requeue sms
 ```
 
-It puts that channel's `failed` rows back in the queue with a fresh attempt count and prints how many (`requeued 1 failed sms deliveries`). Then `just delivery-count` should show all SMS rows `sent`. Step 10's commits: red `da56618`, green `f1e5a74`, requeue red `9f1533e`.
+It puts that channel's `failed` rows back in the queue with a fresh attempt count and prints how many (`requeued 4 failed sms deliveries` on the live run). Then `just delivery-count` shows all 24 rows `sent`: 8 each for email, push and sms. Step 10's commits: red `da56618`, green `f1e5a74`, requeue red `9f1533e`.
 
 ## After that, in this order (unchanged from the plan)
 
