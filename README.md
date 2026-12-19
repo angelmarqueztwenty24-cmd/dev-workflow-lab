@@ -12,8 +12,8 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 | 02   | Access: roles, groups, ABAC, an OIDC identity provider                | done    | `lab-02`   |
 | 03   | Events and OLAP: transactional outbox, DuckDB warehouse               | done    | `lab-03`   |
 | 04   | Container engine pin, pnpm + Biome, TypeScript contracts, BFF         | done    | `lab-04`   |
-| 05   | Web console (Vite, React, shadcn/ui, TanStack Query, msw, Playwright) | current |            |
-| 06   | Kafka and Kubernetes on Colima (KRaft, Strimzi, Helm), Terraform      | planned |            |
+| 05   | Web console (Vite, React, shadcn/ui, TanStack Query, msw, Playwright) | done    | `lab-05`   |
+| 06   | Kafka and Kubernetes on Colima (KRaft, Strimzi, Helm), Terraform      | current |            |
 | 07   | Observability (OpenTelemetry) and the security pipeline               | planned |            |
 | 08   | Tauri, browser extension, Go SSH                                      | planned |            |
 

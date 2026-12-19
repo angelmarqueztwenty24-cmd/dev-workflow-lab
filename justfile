@@ -44,9 +44,11 @@ db-up: engine
     {{compose}} up -d --wait
     uv run python -m labapi.engine after
 
-# psql inside the Postgres container, on the pinned engine: just psql -c "select 1"
+# psql inside the Postgres container, on the pinned engine: just psql -c "select count(*) from outbox_events"
+# Positional arguments keep each argument whole (parentheses, quotes and spaces survive).
+[positional-arguments]
 psql *args:
-    {{compose}} exec -T postgres psql -U postgres -d labdb {{args}}
+    {{compose}} exec -T postgres psql -U postgres -d labdb "$@"
 
 # Stop local Postgres (data is kept; add -v to wipe it)
 db-down:
@@ -69,6 +71,68 @@ ports:
     @grep -v '^#' infra/ports.env
     @echo "listening in 47100-47199:"
     @lsof -nP -iTCP:47100-47199 -sTCP:LISTEN || echo "  (nothing)"
+
+# --- Lab 06: local Kubernetes (kind inside Colima) ------------------------------
+#
+# The cluster is called `dwl` and every command names it. Do not use bare `kubectl` for this
+# repo: your current context may point at another project's cluster (ADR 0010).
+
+# This repo's own kubeconfig. `kind create cluster` would otherwise rewrite ~/.kube/config and
+# make `dwl` the current context for every other project on the machine.
+export KUBECONFIG := justfile_directory() / ".kube" / "config"
+
+# Check the Colima VM can run two Kubernetes clusters side by side (inotify limit)
+kube-prereqs:
+    uv run python -m labapi.kube
+
+# Create the local cluster (one control plane, one worker) and wait until it is ready
+kube-up: engine kube-prereqs
+    mkdir -p .kube
+    kind create cluster --name dwl --config infra/k8s/kind-config.yaml
+    kubectl --context kind-dwl wait --for=condition=Ready nodes --all --timeout=180s
+
+# Delete this repo's cluster (only `dwl`, never anything else)
+kube-down:
+    kind delete cluster --name dwl
+
+# Show the nodes of this repo's cluster
+kube-status:
+    kubectl --context kind-dwl get nodes -o wide
+
+# Install the Strimzi operator (pinned chart), then the one-node KRaft Kafka and its topics
+kube-kafka-up: kube-status
+    helm upgrade --install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator --version 1.4.0 --kube-context kind-dwl --namespace kafka --create-namespace --values infra/k8s/strimzi-values.yaml --wait --timeout 5m
+    kubectl --context kind-dwl -n kafka apply -f infra/k8s/kafka/
+    kubectl --context kind-dwl -n kafka wait kafka/lab --for=condition=Ready --timeout=600s
+
+# Show the operator, Kafka, topics and pods
+kube-kafka-status:
+    kubectl --context kind-dwl -n kafka get kafka,kafkanodepool,kafkatopic,pods
+
+# Remove Kafka and the operator (the cluster itself stays)
+kube-kafka-down:
+    kubectl --context kind-dwl -n kafka delete -f infra/k8s/kafka/ --ignore-not-found
+    helm uninstall strimzi --kube-context kind-dwl --namespace kafka
+
+# Send simulated gateway heartbeats into Kafka (needs `just kube-kafka-up`)
+gateway-sim:
+    uv run python -m labapi.gateway --tenant acme --tags 3 --beats 5
+
+# Run the storage consumer: Kafka heartbeats into Postgres (Ctrl-C stops it after the batch)
+storage-consumer:
+    uv run python -m labapi.consumer
+
+# Count the stored heartbeats and show duplicates (there must be none)
+heartbeat-count:
+    {{compose}} exec -T postgres psql -U postgres -d labdb -c "select count(*) as rows, count(distinct event_id) as distinct_ids from heartbeat_events"
+
+# Run the alarm consumer: Kafka alarms into pending deliveries, one per channel
+alarm-consumer:
+    uv run python -m labapi.consumer --kind alarms
+
+# Show the delivery rows per channel and status
+delivery-count:
+    {{compose}} exec -T postgres psql -U postgres -d labdb -c "select channel, status, count(*) as n, count(distinct alarm_id) as alarms from alarm_deliveries group by channel, status order by channel"
 
 # --- Lab 02: identity provider ------------------------------------------------
 

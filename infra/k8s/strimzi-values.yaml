@@ -1,0 +1,10 @@
+# Values for the Strimzi operator chart (pinned in the justfile: `kube-kafka-up`).
+# The operator only needs to watch its own namespace, and is small on purpose: the Colima VM
+# has 8 GiB for everything (ADR 0010).
+watchNamespaces: []
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    memory: 384Mi

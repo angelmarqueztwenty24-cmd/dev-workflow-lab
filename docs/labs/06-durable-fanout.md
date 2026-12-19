@@ -1,0 +1,182 @@
+# Lab 06: a durable log in the middle (Kafka on Kubernetes)
+
+**Goal.** Take events that must not be lost (sensor heartbeats and alarms are the use case) and put a durable log between the thing that sends them and everything that reacts to them. Then prove it: stop the database, keep sending, start it again, and the counts match with no duplicates.
+
+**The use case: sensors.** A gateway sends a heartbeat for each tag ("this sensor is alive") and raises an alarm when something is wrong. Three things must happen, independently: store every heartbeat, tell a person about every alarm (once, on the right channel), and notice when a heartbeat _stops_. The same shape fits any stream of events. Sensors are the example, not the limit.
+
+**The metaphor, extended: a coat check.** In Lab 05 the BFF was the counter. Now there is a **cloakroom behind the counter** (Kafka). A coat (an event) goes on a **hook** (its key: tenant + tag), on a **rack** (a topic). It has a **numbered ticket** (`event_id`). Several clerks work the same racks (consumer groups), each with their own **bookmark** (offset). A clerk moves the bookmark only after the coat is safely stored. Coats nobody can handle go to **lost and found** (the dead-letter topic), so one odd coat never blocks the rack.
+
+```
+ gateway ──▶ Publisher ──▶ Kafka (KRaft, on kind "dwl", inside Colima)
+ (simulator)  acks=all      ├─ heartbeats  ──▶ storage group   ──▶ Postgres (ON CONFLICT DO NOTHING)
+              idempotent    ├─ alarms      ──▶ notifier group  ──▶ delivery table ──▶ channel workers
+                            ├─ *-dlq       ◀── anything that cannot be processed
+                            └─ monitor group: silence for N seconds becomes an alarm
+```
+
+Short answers to remember: _commit the offset after the write_, _the ticket number makes a retry harmless_, _same hook, same order_, _one bad coat goes to lost and found_.
+
+## Where this stands
+
+Decision record: `docs/adr/0010-local-kubernetes-and-the-durable-log.md`. The branch is red/green pairs. Walk them with `git switch --detach <sha>` and come back with `git switch feat/lab-06-durable-fanout`. Green totals are the Python tests that `just ci` ran at that commit.
+
+| Step | What                                                                                           | Red       | Green     | Python tests |
+| ---- | ---------------------------------------------------------------------------------------------- | --------- | --------- | ------------ |
+| 1    | kind config in the repo, cluster `dwl`, every command pins its cluster                         | `3e66394` | `2382754` |              |
+| 2    | the repo's own kubeconfig, so `~/.kube/config` is never rewritten                              | `4c5221d` | `a530b2d` |              |
+| 3    | VM guard: `fs.inotify.max_user_instances` (a real failure, see ADR 0010)                       | `1c214d3` | `85d711a` | 225          |
+| 4    | Strimzi operator (Helm, pinned 1.4.0) and a one-node KRaft Kafka with four topics              | `161c3a6` | `beacf0b` | 235          |
+| 5    | event model (`event_id`, `trace_id`, tenant+tag key) and a publisher that never fails silently | `ded4d8b` | `b92592c` | 256          |
+| 6    | Kafka on `127.0.0.1:47181` for the host, and a gateway simulator                               | `2a96a35` | `187f094` | 268          |
+| 7    | the storage consumer: store, then commit; retry a down database; dead-letter bad messages      | `c60a5d8` | `d105768` | 292          |
+| 8    | the drill, run live: replay and stop-Postgres (results below)                                  |           | `760fb1b` | 292          |
+| 9    | alarms: one pending delivery per channel, keyed by alarm and channel                           | `892672d` | `c35d636` | 307          |
+
+**Why step 6 exists.** A Kafka client connects to a bootstrap address, then reconnects to whatever address the broker _advertises_. `kubectl port-forward` cannot help, because the broker advertises a name only the cluster can resolve. So three files name the same door and a test fails if they drift: `infra/ports.env` (`LAB_PORT_KAFKA=47181`), `infra/k8s/kind-config.yaml` (host 47181 to NodePort 30081) and `infra/k8s/kafka/kafka.yaml` (the broker advertises `127.0.0.1:47181`). Changing a port mapping needs a new cluster: `just kube-down` then `just kube-up`.
+
+Your other kind cluster (`lab`) and your global kubeconfig are never touched: every command here says `--context kind-dwl` or `--name dwl`, and `just` exports its own `KUBECONFIG=.kube/config`.
+
+### Commands so far
+
+```sh
+just kube-prereqs        # the Colima VM limit is high enough
+just kube-up             # cluster dwl: one control plane, one worker
+just kube-kafka-up       # operator, Kafka, topics (a few minutes the first time)
+just kube-kafka-status
+just gateway-sim         # 3 tags x 5 beats = 15 heartbeats into Kafka
+just kube-kafka-down     # remove Kafka, keep the cluster
+just kube-down           # delete the cluster dwl (only dwl)
+```
+
+To run `kubectl` by hand against this cluster: `KUBECONFIG=.kube/config kubectl --context kind-dwl ...`.
+
+## Step 7: the clerk who stores
+
+**Why this order matters.** The bookmark (Kafka offset) says "everything before this is done". Move it before the coat is stored and a crash loses the coat. Move it after and a crash only means the coat is stored twice, which the ticket number (`event_id`, the primary key) turns into a no-op. That is at-least-once delivery plus an idempotent write.
+
+**The batch, in the only safe order** (`apps/api/src/labapi/consumer.py`, `StorageConsumer.run_once`):
+
+1. `consume` up to 100 messages. A broker error is raised, never skipped.
+2. Decode each one. A message that is not a valid event, or is an alarm on the heartbeat rack, goes to **lost and found** (`heartbeats-dlq`) as a JSON envelope: reason, original topic, partition, offset and the original bytes in base64. The broker must confirm those before step 4.
+3. Store the valid ones with one statement: `INSERT ... SELECT unnest(...) ON CONFLICT (event_id) DO NOTHING`. While Postgres is unreachable, retry with doubling waits (0.5 s, 1 s, 2 s, ... capped at 30 s; eight retries is about 90 seconds). After the limit it raises, the command exits, and nothing is committed: restarting it picks up from the old bookmark.
+4. Commit the bookmark, waiting for the broker's answer: one past the highest offset of each partition.
+
+| Piece                                            | What it is                                                                        |
+| ------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `StorageConsumer`                                | the batch loop; takes its Kafka client, store and dead-letter sender as arguments |
+| `KafkaConsumerLike`, `StoreLike`, `RawPublisher` | small interfaces (Protocols), so tests use fakes and no broker                    |
+| `HeartbeatStore`                                 | the only code that knows SQL                                                      |
+| `_next_offsets`                                  | a dict of `(topic, partition)` to the highest offset seen: O(B) for B messages    |
+| `BatchResult`                                    | a frozen dataclass: stored, duplicates, dead-lettered, messages                   |
+
+**Cost.** Per batch of B messages: O(B) time and space to decode and group, one SQL statement, one commit. The `event_id` primary key makes the duplicate check O(log N) per row. Retrying holds the batch in memory and stops polling, so it must stay under Kafka's `max.poll.interval.ms` (5 minutes by default) or the group removes the consumer. Fine for this drill, and a real deployment would pause the partitions instead.
+
+**The tests** (`test_consumer.py`, `test_heartbeat_store_sql.py`): fakes write into one shared call log, so the tests assert _order_: `["store", "commit"]`, and `dlq-flush` before `commit`. Twelve mutations were tried (commit before store, retry forever, no dead-letter confirmation, bookmark off by one, ignored broker errors, asynchronous commit, auto-commit, dead letters to the same rack, no duplicate count, no `ON CONFLICT`, no primary key, no `REVOKE`). Eleven were caught. The `REVOKE` survived because Postgres already denies a table nobody was granted. It stays as a written statement of intent, and the test proves the outcome (`app_user` cannot read the table).
+
+## Step 8: the drill (on your machine)
+
+Needs three terminal tabs in the repo, plus the cluster running (`just kube-kafka-status`).
+
+```sh
+git pull
+just db-up
+just migrate            # applies 0005_heartbeats.sql
+```
+
+**Tab A.** Start the clerk and leave it running:
+
+```sh
+just storage-consumer
+```
+
+It reads the 15 heartbeats already on the rack (a new group starts from the beginning) and prints `stored 15, duplicates 0, dead-lettered 0 (of 15)`.
+
+**Tab B.** Check the count and that every ticket is distinct:
+
+```sh
+just heartbeat-count
+```
+
+**Replay the same run.** The simulator derives its ticket numbers from the trace id, so the same trace sends the same tickets. Use the trace id the first run printed:
+
+```sh
+uv run python -m labapi.gateway --trace trc_bf55f43e4a2e4215 --tags 3 --beats 5
+```
+
+Tab A should print `stored 0, duplicates 15`, and `just heartbeat-count` still says 15.
+
+**The outage.** Stop the database, keep sending, bring it back:
+
+```sh
+just db-down
+just gateway-sim
+just db-up
+just heartbeat-count
+```
+
+While Postgres is down, Tab A stays quiet, because it is retrying and has not moved the bookmark. After `just db-up` it should print `stored 15` and the count should be 30 with 30 distinct ids. Nothing lost, nothing doubled.
+
+### What the drill showed on a real run
+
+| Action                                        | Consumer printed                  | `just heartbeat-count` |
+| --------------------------------------------- | --------------------------------- | ---------------------- |
+| first start (15 messages already on the rack) | `stored 15, duplicates 0`         | 15 rows, 15 distinct   |
+| same trace sent again                         | `stored 0, duplicates 15`         | 15 rows, 15 distinct   |
+| `just db-down`, send a new run, `just db-up`  | silent while down, then 15 stored | 30 rows, 30 distinct   |
+
+The consumer prints nothing while it retries, so a stuck database looks like a frozen process. A retry log line is a good small follow-up.
+
+## Step 9: alarms become pending deliveries
+
+**The idea.** An alarm must reach a person on up to three channels, and the slow, unreliable part (calling an SMS or email provider) must never run inside the consumer. So the consumer only **writes one row per channel** into `alarm_deliveries` and commits. A worker (step 10) claims pending rows later. This is the Lab 03 outbox idea, applied to notifications.
+
+- Routing (`labapi/alarms.py`, `channels_for`): `info` goes to email, `warning` to email and push, `critical` to sms, email and push.
+- The key is `(alarm_id, channel)`. Writing the list again for the same alarm adds nothing, so a replay can never create a second text message.
+- The alarm's text is copied into each row, so a worker needs no second lookup.
+- The same clerk class works the alarm rack: `StorageConsumer(..., event_type=Alarm)`. A heartbeat on the alarm rack goes to `alarms-dlq`, an alarm on the heartbeat rack goes to `heartbeats-dlq`.
+- `just alarm-consumer` runs it (group `notifier`), `just delivery-count` shows rows per channel and status, and `just gateway-sim` gains `--alarms N`.
+
+**Cost.** Per batch of B alarms and C channels each: O(B x C) rows, one statement, one commit. The partial index on `status = 'pending'` keeps a worker's lookup small however many delivered rows pile up.
+
+**Mutations.** Ten tried, nine caught. The survivor (`ON CONFLICT DO NOTHING` without naming the key) behaves identically, so no test can tell them apart. It stays explicit for the reader.
+
+**On your machine:**
+
+```sh
+git pull
+just migrate            # applies 0006_alarm_deliveries.sql
+```
+
+Tab A:
+
+```sh
+just alarm-consumer
+```
+
+Tab B:
+
+```sh
+uv run python -m labapi.gateway --tags 1 --beats 1 --alarms 2 --trace trc_alarm_demo_one
+just delivery-count
+```
+
+Expect `stored 2, duplicates 0` in Tab A, and three rows in `delivery-count`: email, push and sms, each `pending` with `n = 2` and `alarms = 2`. Send the exact same command again and Tab A should print `stored 0, duplicates 2` with the table unchanged.
+
+## After that, in this order (unchanged from the plan)
+
+| Step | What                                                                                                         |
+| ---- | ------------------------------------------------------------------------------------------------------------ |
+| 10   | per-channel workers: `aiolimiter`, a timeout and a circuit breaker, so one slow channel never blocks another |
+| 11   | heartbeat monitor: silence longer than N seconds becomes an alarm                                            |
+| 12   | KEDA scaling on consumer lag (never more replicas than partitions), and a Testcontainers Kafka test          |
+
+Capacity rule used for sizing (Little's law): in-flight work = arrival rate x time per item. It tells you how many partitions and workers a given load needs before you pay for them.
+
+Stretch, only if it earns its place: MQTT between the sensors and the gateway (QoS 0/1/2 are MQTT delivery levels), and Redpanda as a lighter Kafka-compatible broker. Neither is on the main path.
+
+## Troubleshooting
+
+- **`kind create cluster` fails with "kubelet is not healthy" after 4 minutes.** The Colima VM's `fs.inotify.max_user_instances` is too low for two clusters. `just kube-prereqs` checks it; ADR 0010 has the permanent fix (a `provision:` entry in `colima start --edit`).
+- **`just kube-kafka-status` says the server has no resource type `kafka`.** The operator is not installed yet. Run `just kube-kafka-up`.
+- **`kubectl --context kind-dwl ...` says the context does not exist.** You ran it outside `just`, so it read `~/.kube/config`. Prefix it with `KUBECONFIG=.kube/config`.
+- **`gateway-sim` hangs or reports a delivery error.** The advertised address and the kind port mapping disagree. Run `just ports` and compare with `infra/k8s/kind-config.yaml` and `infra/k8s/kafka/kafka.yaml`. The tests in `test_kafka_external.py` exist to catch this.

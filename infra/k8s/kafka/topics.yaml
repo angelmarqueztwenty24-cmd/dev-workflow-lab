@@ -1,0 +1,55 @@
+# Topics are code. Partition key is tenant_id + tag_id, so one tag's events stay ordered.
+# Three partitions is also the ceiling for consumers in one group (KEDA never scales past it).
+# Dead-letter topics take messages that cannot be processed, so one bad message never blocks
+# the partition behind it.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: heartbeats
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: lab
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: alarms
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: lab
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: heartbeats-dlq
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: lab
+spec:
+  partitions: 1
+  replicas: 1
+  config:
+    retention.ms: 2592000000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: alarms-dlq
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: lab
+spec:
+  partitions: 1
+  replicas: 1
+  config:
+    retention.ms: 2592000000

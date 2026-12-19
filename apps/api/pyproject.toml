@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Lab 01 API: documents guarded by Postgres row-level security"
 requires-python = ">=3.13"
 dependencies = [
+  "confluent-kafka>=2.6",
   "fastapi>=0.115",
   "psycopg[binary,pool]>=3.2",
   "pydantic-settings>=2.6",
