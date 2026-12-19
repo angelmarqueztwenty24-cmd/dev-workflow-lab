@@ -118,6 +118,14 @@ kube-kafka-down:
 gateway-sim:
     uv run python -m labapi.gateway --tenant acme --tags 3 --beats 5
 
+# Run the storage consumer: Kafka heartbeats into Postgres (Ctrl-C stops it after the batch)
+storage-consumer:
+    uv run python -m labapi.consumer
+
+# Count the stored heartbeats and show duplicates (there must be none)
+heartbeat-count:
+    {{compose}} exec -T postgres psql -U postgres -d labdb -c "select count(*) as rows, count(distinct event_id) as distinct_ids from heartbeat_events"
+
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)

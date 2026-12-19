@@ -268,3 +268,16 @@ def test_a_broker_error_is_raised_not_skipped() -> None:
     with pytest.raises(BrokerError, match="broker transport failure"):
         consumer.run_once()
     assert kafka.commits == []
+
+
+def test_there_are_recipes_to_run_the_consumer_and_count_what_it_stored() -> None:
+    import shutil
+
+    if shutil.which("just") is None:
+        pytest.skip("just is not installed")
+    from test_k8s_wiring import recipe_lines
+
+    assert any("labapi.consumer" in line for line in recipe_lines("storage-consumer"))
+    count = " ".join(recipe_lines("heartbeat-count"))
+    assert "count(distinct event_id)" in count
+    assert ";" not in count

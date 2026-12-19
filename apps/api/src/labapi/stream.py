@@ -21,7 +21,7 @@ class ProducerLike(Protocol):
         topic: str,
         *,
         value: bytes,
-        key: bytes,
+        key: bytes | None,
         on_delivery: Callable[[Any, Any], None],
     ) -> None: ...
 
@@ -54,6 +54,10 @@ class Publisher:
             key=partition_key(event),
             on_delivery=self._on_delivery,
         )
+
+    def publish_raw(self, topic: str, *, key: bytes | None, value: bytes) -> None:
+        """Send bytes as they are (used for dead letters, which may not be valid events)."""
+        self._producer.produce(topic, value=value, key=key, on_delivery=self._on_delivery)
 
     def flush(self, timeout: float) -> int:
         """Wait for the broker's answers. Returns how many were delivered, or raises."""

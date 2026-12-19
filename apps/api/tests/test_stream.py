@@ -38,7 +38,7 @@ class FakeProducer:
         self,
         topic: str,
         value: bytes,
-        key: bytes,
+        key: bytes | None,
         on_delivery: Callable[[Exception | None, Any], None],
     ) -> None:
         self.sent.append({"topic": topic, "value": value, "key": key})
