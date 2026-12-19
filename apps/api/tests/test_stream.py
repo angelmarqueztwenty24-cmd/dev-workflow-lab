@@ -106,3 +106,11 @@ def test_a_second_flush_starts_clean() -> None:
     publisher.flush(timeout=5)
     publisher.publish(beat(2))
     assert publisher.flush(timeout=5) == 1
+
+
+def test_a_raw_message_goes_to_the_named_topic_unchanged_and_is_confirmed_like_any_other() -> None:
+    fake = FakeProducer()
+    publisher = Publisher(fake)
+    publisher.publish_raw("heartbeats-dlq", key=b"k", value=b"\x00\xff odd bytes")
+    assert fake.sent == [{"topic": "heartbeats-dlq", "value": b"\x00\xff odd bytes", "key": b"k"}]
+    assert publisher.flush(timeout=5) == 1
