@@ -28,6 +28,9 @@ Decision record: `docs/adr/0010-local-kubernetes-and-the-durable-log.md`. The br
 | 4    | Strimzi operator (Helm, pinned 1.4.0) and a one-node KRaft Kafka with four topics              | `161c3a6` | `beacf0b` | 235          |
 | 5    | event model (`event_id`, `trace_id`, tenant+tag key) and a publisher that never fails silently | `ded4d8b` | `b92592c` | 256          |
 | 6    | Kafka on `127.0.0.1:47181` for the host, and a gateway simulator                               | `2a96a35` | `187f094` | 268          |
+| 7    | the storage consumer: store, then commit; retry a down database; dead-letter bad messages      | `c60a5d8` | `d105768` | 292          |
+| 8    | the drill, run live: replay and stop-Postgres (results below)                                  |           | `760fb1b` | 292          |
+| 9    | alarms: one pending delivery per channel, keyed by alarm and channel                           | `892672d` | `c35d636` | 307          |
 
 **Why step 6 exists.** A Kafka client connects to a bootstrap address, then reconnects to whatever address the broker _advertises_. `kubectl port-forward` cannot help, because the broker advertises a name only the cluster can resolve. So three files name the same door and a test fails if they drift: `infra/ports.env` (`LAB_PORT_KAFKA=47181`), `infra/k8s/kind-config.yaml` (host 47181 to NodePort 30081) and `infra/k8s/kafka/kafka.yaml` (the broker advertises `127.0.0.1:47181`). Changing a port mapping needs a new cluster: `just kube-down` then `just kube-up`.
 
@@ -123,11 +126,46 @@ While Postgres is down, Tab A stays quiet, because it is retrying and has not mo
 
 The consumer prints nothing while it retries, so a stuck database looks like a frozen process. A retry log line is a good small follow-up.
 
+## Step 9: alarms become pending deliveries
+
+**The idea.** An alarm must reach a person on up to three channels, and the slow, unreliable part (calling an SMS or email provider) must never run inside the consumer. So the consumer only **writes one row per channel** into `alarm_deliveries` and commits. A worker (step 10) claims pending rows later. This is the Lab 03 outbox idea, applied to notifications.
+
+- Routing (`labapi/alarms.py`, `channels_for`): `info` goes to email, `warning` to email and push, `critical` to sms, email and push.
+- The key is `(alarm_id, channel)`. Writing the list again for the same alarm adds nothing, so a replay can never create a second text message.
+- The alarm's text is copied into each row, so a worker needs no second lookup.
+- The same clerk class works the alarm rack: `StorageConsumer(..., event_type=Alarm)`. A heartbeat on the alarm rack goes to `alarms-dlq`, an alarm on the heartbeat rack goes to `heartbeats-dlq`.
+- `just alarm-consumer` runs it (group `notifier`), `just delivery-count` shows rows per channel and status, and `just gateway-sim` gains `--alarms N`.
+
+**Cost.** Per batch of B alarms and C channels each: O(B x C) rows, one statement, one commit. The partial index on `status = 'pending'` keeps a worker's lookup small however many delivered rows pile up.
+
+**Mutations.** Ten tried, nine caught. The survivor (`ON CONFLICT DO NOTHING` without naming the key) behaves identically, so no test can tell them apart. It stays explicit for the reader.
+
+**On your machine:**
+
+```sh
+git pull
+just migrate            # applies 0006_alarm_deliveries.sql
+```
+
+Tab A:
+
+```sh
+just alarm-consumer
+```
+
+Tab B:
+
+```sh
+uv run python -m labapi.gateway --tags 1 --beats 1 --alarms 2 --trace trc_alarm_demo_one
+just delivery-count
+```
+
+Expect `stored 2, duplicates 0` in Tab A, and three rows in `delivery-count`: email, push and sms, each `pending` with `n = 2` and `alarms = 2`. Send the exact same command again and Tab A should print `stored 0, duplicates 2` with the table unchanged.
+
 ## After that, in this order (unchanged from the plan)
 
 | Step | What                                                                                                         |
 | ---- | ------------------------------------------------------------------------------------------------------------ |
-| 9    | alarms: a delivery table keyed by `alarm_id + channel`, so a retry never sends twice                         |
 | 10   | per-channel workers: `aiolimiter`, a timeout and a circuit breaker, so one slow channel never blocks another |
 | 11   | heartbeat monitor: silence longer than N seconds becomes an alarm                                            |
 | 12   | KEDA scaling on consumer lag (never more replicas than partitions), and a Testcontainers Kafka test          |
