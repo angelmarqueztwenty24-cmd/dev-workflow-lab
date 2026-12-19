@@ -40,6 +40,20 @@ spec:
         port: 9092
         type: internal
         tls: false
+      # For clients on the host (your Mac). A client connects to the bootstrap address and then
+      # to whatever address the broker ADVERTISES, so the broker must advertise the loopback door
+      # kind opens (kind-config.yaml, infra/ports.env): 127.0.0.1:47181 -> NodePort 30081.
+      # Loopback only and no TLS: dev data on a laptop, nothing here is reachable from outside.
+      - name: external
+        port: 9094
+        type: nodeport
+        tls: false
+        configuration:
+          brokers:
+            - broker: 0
+              nodePort: 30081
+              advertisedHost: 127.0.0.1
+              advertisedPort: 47181
     config:
       offsets.topic.replication.factor: 1
       transaction.state.log.replication.factor: 1

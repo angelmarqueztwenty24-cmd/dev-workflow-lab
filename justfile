@@ -112,6 +112,10 @@ kube-kafka-down:
     kubectl --context kind-dwl -n kafka delete -f infra/k8s/kafka/ --ignore-not-found
     helm uninstall strimzi --kube-context kind-dwl --namespace kafka
 
+# Send simulated gateway heartbeats into Kafka (needs `just kube-kafka-up`)
+gateway-sim:
+    uv run python -m labapi.gateway --tenant acme --tags 3 --beats 5
+
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)

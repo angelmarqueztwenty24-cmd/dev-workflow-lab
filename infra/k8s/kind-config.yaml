@@ -18,4 +18,11 @@ nodes:
         hostPort: 47180
         listenAddress: "127.0.0.1"
         protocol: TCP
+      # The door for Kafka clients on your Mac: NodePort 30081 (the broker's, see
+      # infra/k8s/kafka/kafka.yaml) appears on 127.0.0.1:47181. Changing a port mapping needs
+      # a new cluster: `just kube-down` then `just kube-up`.
+      - containerPort: 30081
+        hostPort: 47181
+        listenAddress: "127.0.0.1"
+        protocol: TCP
   - role: worker
