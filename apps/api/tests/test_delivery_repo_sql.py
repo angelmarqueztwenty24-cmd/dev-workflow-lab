@@ -206,3 +206,34 @@ def test_a_late_retry_cannot_change_a_delivery_that_was_sent(
     repo.mark_sent(d)
     repo.retry(d, "late", 60)
     assert row(conninfo, d.alarm_id, "sms") == ("sent", 1, None)
+
+
+def test_requeue_puts_failed_deliveries_of_one_channel_back_in_the_queue(
+    seeded_deliveries: tuple[str, list[Alarm]],
+) -> None:
+    """A provider outage can use up a delivery's attempts. Once the provider is fixed, an
+    operator puts that channel's failed rows back, with a fresh attempt count."""
+    conninfo, _ = seeded_deliveries
+    repo = PgDeliveryRepo(conninfo)
+    sms = repo.claim("sms", 2, 0)
+    email = repo.claim("email", 1, 0)
+    for d in sms:
+        repo.fail(d, "outage")
+    repo.fail(email[0], "other")
+    sent = repo.claim("push", 1, 0)[0]
+    repo.mark_sent(sent)
+
+    assert repo.requeue_failed("sms") == 2
+
+    for d in sms:
+        assert row(conninfo, d.alarm_id, "sms") == ("pending", 0, None)
+    assert row(conninfo, email[0].alarm_id, "email")[0] == "failed"
+    assert row(conninfo, sent.alarm_id, "push")[0] == "sent"
+    assert {d.alarm_id for d in sms} <= {d.alarm_id for d in repo.claim("sms", 10, 60)}
+
+
+def test_requeue_with_nothing_failed_changes_nothing(
+    seeded_deliveries: tuple[str, list[Alarm]],
+) -> None:
+    conninfo, _ = seeded_deliveries
+    assert PgDeliveryRepo(conninfo).requeue_failed("sms") == 0

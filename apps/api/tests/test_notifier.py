@@ -295,3 +295,14 @@ async def test_the_simulated_provider_fails_when_told_to_and_not_otherwise() -> 
     await SimulatedSender("sms", latency_s=0, fail_rate=0.0).send(d)
     with pytest.raises(SendError, match="sms"):
         await SimulatedSender("sms", latency_s=0, fail_rate=1.0).send(d)
+
+
+def test_the_requeue_command_names_a_channel_and_has_a_recipe() -> None:
+    import shutil
+
+    if shutil.which("just") is None:
+        pytest.skip("just is not installed")
+    from test_k8s_wiring import recipe_lines
+
+    lines = recipe_lines("delivery-requeue")
+    assert any("labapi.notifier" in line and "--requeue" in line for line in lines)
