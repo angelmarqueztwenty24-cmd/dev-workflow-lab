@@ -199,7 +199,17 @@ Email and push send all six. SMS fails three times in a row, so you should see `
 just delivery-count
 ```
 
-shows `email sent 8`, `push sent 8` and `sms pending 8`. Stop the notifier with Ctrl-C and start it again **without** `--fail`: after the cooldown and backoff the SMS rows go out, and `delivery-count` shows `sms sent 8`.
+shows `email sent 8`, `push sent 8` and SMS rows held back. The breaker opens, tries one trial every 20 seconds, and opens again. Stop the notifier with Ctrl-C and start it again **without** `--fail`: after the cooldown and backoff the pending SMS rows go out.
+
+### What the live run showed
+
+On a real run the oldest SMS delivery used up its fourth attempt during the outage and was marked `failed` for good, although the alarm itself was fine. Each half-open trial picks the oldest row, so a long outage burns that row's attempts. Real systems expire deliveries by **age** ("too old to be useful"), not by attempt count. For the lab the remedy is an operator command, once the provider is fixed:
+
+```sh
+just delivery-requeue sms
+```
+
+It puts that channel's `failed` rows back in the queue with a fresh attempt count and prints how many (`requeued 1 failed sms deliveries`). Then `just delivery-count` should show all SMS rows `sent`. Step 10's commits: red `da56618`, green `f1e5a74`, requeue red `9f1533e`.
 
 ## After that, in this order (unchanged from the plan)
 

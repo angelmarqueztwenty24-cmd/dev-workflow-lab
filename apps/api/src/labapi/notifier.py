@@ -222,6 +222,16 @@ class PgDeliveryRepo:
             (error, delivery.alarm_id, delivery.channel),
         )
 
+    def requeue_failed(self, channel: str) -> int:
+        """Put a channel's failed deliveries back in the queue with a fresh attempt count.
+        For an operator, after the provider is fixed. Returns how many were put back."""
+        rows = self._execute(
+            "UPDATE alarm_deliveries SET status = 'pending', attempts = 0, last_error = NULL, "
+            "next_attempt_at = now() WHERE status = 'failed' AND channel = %s RETURNING alarm_id",
+            (channel,),
+        )
+        return len(rows)
+
     def release(self, deliveries: list[Delivery]) -> None:
         if not deliveries:
             return
@@ -335,7 +345,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--cooldown", type=float, default=20.0, help="seconds a breaker stays open")
     parser.add_argument("--interval", type=float, default=1.0, help="seconds to wait when idle")
     parser.add_argument("--once", action="store_true", help="run one round and exit")
-    return asyncio.run(_run(parser.parse_args(argv)))
+    parser.add_argument(
+        "--requeue",
+        choices=CHANNELS,
+        metavar="CHANNEL",
+        help="put this channel's failed deliveries back in the queue, then exit",
+    )
+    args = parser.parse_args(argv)
+    if args.requeue:
+        count = PgDeliveryRepo(admin_url()).requeue_failed(args.requeue)
+        print(f"requeued {count} failed {args.requeue} deliveries")
+        return 0
+    return asyncio.run(_run(args))
 
 
 if __name__ == "__main__":

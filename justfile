@@ -139,6 +139,11 @@ delivery-count:
 notifier *args:
     uv run python -m labapi.notifier {{args}}
 
+# Put one channel's failed deliveries back in the queue (after its provider is fixed)
+# Example: just delivery-requeue sms
+delivery-requeue channel:
+    uv run python -m labapi.notifier --requeue {{channel}}
+
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)
