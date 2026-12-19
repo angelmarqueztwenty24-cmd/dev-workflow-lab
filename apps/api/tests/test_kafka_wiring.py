@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 from labapi.testing import ROOT
-
 from test_k8s_wiring import justfile, recipe_lines
 
 KAFKA_DIR = ROOT / "infra" / "k8s" / "kafka"
@@ -40,7 +39,8 @@ def test_every_manifest_uses_the_v1_strimzi_api() -> None:
 def test_the_cluster_is_one_kraft_node_that_is_controller_and_broker() -> None:
     kafka = (KAFKA_DIR / "kafka.yaml").read_text()
     assert kinds(KAFKA_DIR / "kafka.yaml") == ["KafkaNodePool", "Kafka"]
-    assert "zookeeper" not in kafka.lower()
+    code = "\n".join(line for line in kafka.splitlines() if not line.lstrip().startswith("#"))
+    assert "zookeeper" not in code.lower()
     assert re.search(r"^  replicas:\s*1\s*$", kafka, re.M)
     assert re.search(r"-\s*controller", kafka) and re.search(r"-\s*broker", kafka)
 
@@ -112,4 +112,6 @@ def test_kafka_up_waits_for_the_cluster_to_be_ready() -> None:
 
 @needs_just
 def test_kafka_up_needs_the_cluster_to_exist_first() -> None:
-    assert "kube-status" in [d["recipe"] for d in justfile()["recipes"]["kube-kafka-up"]["dependencies"]]
+    assert "kube-status" in [
+        d["recipe"] for d in justfile()["recipes"]["kube-kafka-up"]["dependencies"]
+    ]

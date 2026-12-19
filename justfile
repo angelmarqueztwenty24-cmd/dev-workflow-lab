@@ -97,6 +97,21 @@ kube-down:
 kube-status:
     kubectl --context kind-dwl get nodes -o wide
 
+# Install the Strimzi operator (pinned chart), then the one-node KRaft Kafka and its topics
+kube-kafka-up: kube-status
+    helm upgrade --install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator --version 1.4.0 --kube-context kind-dwl --namespace kafka --create-namespace --values infra/k8s/strimzi-values.yaml --wait --timeout 5m
+    kubectl --context kind-dwl -n kafka apply -f infra/k8s/kafka/
+    kubectl --context kind-dwl -n kafka wait kafka/lab --for=condition=Ready --timeout=600s
+
+# Show the operator, Kafka, topics and pods
+kube-kafka-status:
+    kubectl --context kind-dwl -n kafka get kafka,kafkanodepool,kafkatopic,pods
+
+# Remove Kafka and the operator (the cluster itself stays)
+kube-kafka-down:
+    kubectl --context kind-dwl -n kafka delete -f infra/k8s/kafka/ --ignore-not-found
+    helm uninstall strimzi --kube-context kind-dwl --namespace kafka
+
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)
