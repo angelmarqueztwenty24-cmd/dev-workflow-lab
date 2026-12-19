@@ -47,12 +47,13 @@ def test_the_kind_config_is_small_enough_for_an_8_gib_vm() -> None:
     assert len(re.findall(r"role:\s*worker", config)) == 1
 
 
-def test_the_kind_config_publishes_one_port_on_loopback_inside_the_block() -> None:
+def test_the_kind_config_publishes_two_ports_on_loopback_inside_the_block() -> None:
     config = KIND_CONFIG.read_text()
     assert re.search(r'listenAddress:\s*"127\.0\.0\.1"', config)
     host_ports = [int(p) for p in re.findall(r"hostPort:\s*(\d+)", config)]
-    assert host_ports == [47180]
+    assert host_ports == [47180, 47181]
     assert re.search(r"containerPort:\s*30080", config)
+    assert re.search(r"containerPort:\s*30081", config)
 
 
 def test_the_config_never_names_the_other_projects_cluster() -> None:
