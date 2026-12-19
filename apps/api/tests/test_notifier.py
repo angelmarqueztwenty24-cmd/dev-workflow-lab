@@ -306,3 +306,13 @@ def test_the_requeue_command_names_a_channel_and_has_a_recipe() -> None:
 
     lines = recipe_lines("delivery-requeue")
     assert any("labapi.notifier" in line and "--requeue" in line for line in lines)
+
+
+def test_there_is_a_recipe_for_the_heartbeat_monitor() -> None:
+    import shutil
+
+    if shutil.which("just") is None:
+        pytest.skip("just is not installed")
+    from test_k8s_wiring import recipe_lines
+
+    assert any("labapi.monitor" in line for line in recipe_lines("monitor"))
