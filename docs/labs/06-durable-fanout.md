@@ -113,6 +113,16 @@ just heartbeat-count
 
 While Postgres is down, Tab A stays quiet, because it is retrying and has not moved the bookmark. After `just db-up` it should print `stored 15` and the count should be 30 with 30 distinct ids. Nothing lost, nothing doubled.
 
+### What the drill showed on a real run
+
+| Action                                        | Consumer printed                  | `just heartbeat-count` |
+| --------------------------------------------- | --------------------------------- | ---------------------- |
+| first start (15 messages already on the rack) | `stored 15, duplicates 0`         | 15 rows, 15 distinct   |
+| same trace sent again                         | `stored 0, duplicates 15`         | 15 rows, 15 distinct   |
+| `just db-down`, send a new run, `just db-up`  | silent while down, then 15 stored | 30 rows, 30 distinct   |
+
+The consumer prints nothing while it retries, so a stuck database looks like a frozen process. A retry log line is a good small follow-up.
+
 ## After that, in this order (unchanged from the plan)
 
 | Step | What                                                                                                         |
