@@ -128,3 +128,37 @@ def test_there_is_a_recipe_to_run_the_simulator() -> None:
 
 def test_events_are_heartbeats() -> None:
     assert Heartbeat.model_fields["kind"].default == "heartbeat"
+
+
+def test_the_simulator_can_raise_alarms_with_repeatable_ids() -> None:
+    from labapi.events import Alarm
+    from labapi.gateway import simulate_alarms
+
+    args: dict[str, Any] = {
+        "tenant_id": "acme", "count": 3, "start": START, "trace_id": "trc_sim_alarm",
+    }  # fmt: skip
+    first, second = simulate_alarms(**args), simulate_alarms(**args)
+    assert len(first) == 3 and all(isinstance(a, Alarm) for a in first)
+    assert [a.event_id for a in first] == [a.event_id for a in second]
+    assert len({a.event_id for a in first}) == 3
+    assert {a.severity for a in first} == {"critical"}
+    with pytest.raises(ValueError):
+        simulate_alarms(**(args | {"count": 0}))
+
+
+def test_the_command_can_publish_alarms_to_their_own_topic() -> None:
+    fake = FakeProducer()
+    code = main(["--tags", "1", "--beats", "1", "--alarms", "2"], make=lambda _b: Publisher(fake))
+    assert code == 0
+    topics = sorted(m["topic"] for m in fake.sent)
+    assert topics == ["alarms", "alarms", "heartbeats"]
+
+
+@needs_just
+def test_there_is_a_recipe_for_the_alarm_consumer_and_the_delivery_count() -> None:
+    assert any(
+        "labapi.consumer" in line and "--kind alarms" in line
+        for line in recipe_lines("alarm-consumer")
+    )
+    count = " ".join(recipe_lines("delivery-count"))
+    assert "alarm_deliveries" in count and ";" not in count

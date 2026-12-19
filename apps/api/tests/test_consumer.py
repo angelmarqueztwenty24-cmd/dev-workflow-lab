@@ -281,3 +281,56 @@ def test_there_are_recipes_to_run_the_consumer_and_count_what_it_stored() -> Non
     count = " ".join(recipe_lines("heartbeat-count"))
     assert "count(distinct event_id)" in count
     assert ";" not in count
+
+
+# --- the same clerk, working the alarm rack ---------------------------------------------
+
+
+def alarm_event(severity: str = "critical") -> Alarm:
+    return Alarm(
+        event_id=uuid4(),
+        trace_id="trc_demo_alarm",
+        tenant_id="acme",
+        tag_id="tag-1",
+        severity=severity,  # type: ignore[arg-type]
+        message="pressure high",
+        raised_at=NOW,
+    )
+
+
+class AlarmStore:
+    def __init__(self) -> None:
+        self.seen: dict[UUID, Alarm] = {}
+
+    def insert(self, events: list[Any]) -> int:
+        before = len(self.seen)
+        for event in events:
+            self.seen.setdefault(event.event_id, event)
+        return len(self.seen) - before
+
+
+def alarm_clerk(batch: list[Msg]) -> tuple[StorageConsumer, FakeKafka, AlarmStore, FakeDeadLetters]:
+    log = Log()
+    kafka, store, dlq = FakeKafka(log, [batch]), AlarmStore(), FakeDeadLetters(log)
+    clerk = StorageConsumer(kafka, store, dlq, event_type=Alarm, sleep=lambda _s: None)
+    return clerk, kafka, store, dlq
+
+
+def test_a_clerk_told_to_expect_alarms_stores_alarms() -> None:
+    a = alarm_event()
+    batch = [Msg(encode(a), offset=0, topic="alarms")]
+    clerk, kafka, store, _ = alarm_clerk(batch)
+    result = clerk.run_once()
+    assert result == BatchResult(stored=1, duplicates=0, dead_lettered=0, messages=1)
+    assert list(store.seen) == [a.event_id]
+    assert kafka.commits == [[("alarms", 0, 1)]]
+
+
+def test_a_heartbeat_on_the_alarm_rack_goes_to_the_alarm_lost_and_found() -> None:
+    batch = [Msg(encode(beat(0)), offset=0, topic="alarms")]
+    clerk, kafka, store, dlq = alarm_clerk(batch)
+    result = clerk.run_once()
+    assert result is not None and (result.stored, result.dead_lettered) == (0, 1)
+    assert dlq.sent[0][0] == "alarms-dlq"
+    assert "heartbeat" in dlq.sent[0][2]["reason"]
+    assert store.seen == {}
