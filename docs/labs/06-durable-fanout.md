@@ -47,32 +47,71 @@ just kube-down           # delete the cluster dwl (only dwl)
 
 To run `kubectl` by hand against this cluster: `KUBECONFIG=.kube/config kubectl --context kind-dwl ...`.
 
-## Tomorrow: the clerk who stores (steps 7 and 8)
+## Step 7: the clerk who stores
 
-The core of the lab, and the part worth the most time. Lean on purpose: one consumer, one table, one drill.
+**Why this order matters.** The bookmark (Kafka offset) says "everything before this is done". Move it before the coat is stored and a crash loses the coat. Move it after and a crash only means the coat is stored twice, which the ticket number (`event_id`, the primary key) turns into a no-op. That is at-least-once delivery plus an idempotent write.
 
-**Step 7: the storage consumer.**
+**The batch, in the only safe order** (`apps/api/src/labapi/consumer.py`, `StorageConsumer.run_once`):
 
-- Migration `0005_heartbeats.sql`: `heartbeat_events` with `event_id uuid PRIMARY KEY`, so storing the same event twice is a no-op (`INSERT ... ON CONFLICT (event_id) DO NOTHING`). Written by the admin role like the warehouse worker; `app_user` gets no privilege, same reasoning as `outbox_events`.
-- `labapi.consumer`: poll a batch, decode, write the whole batch in one transaction, **then** commit the offsets. A message that fails to decode goes to `heartbeats-dlq` and is committed, so the rack keeps moving.
-- Tested with a fake consumer first (same style as `FakeProducer`), including: crash between write and commit means the batch is processed again and the table still has one row per `event_id`.
+1. `consume` up to 100 messages. A broker error is raised, never skipped.
+2. Decode each one. A message that is not a valid event, or is an alarm on the heartbeat rack, goes to **lost and found** (`heartbeats-dlq`) as a JSON envelope: reason, original topic, partition, offset and the original bytes in base64. The broker must confirm those before step 4.
+3. Store the valid ones with one statement: `INSERT ... SELECT unnest(...) ON CONFLICT (event_id) DO NOTHING`. While Postgres is unreachable, retry with doubling waits (0.5 s, 1 s, 2 s, ... capped at 30 s). After the limit it raises, and nothing is committed.
+4. Commit the bookmark, waiting for the broker's answer: one past the highest offset of each partition.
 
-**Step 8: the drill.** Stop Postgres, keep running `just gateway-sim`, start Postgres, watch the consumer catch up. Then compare counts and prove there are no duplicates with one query. This is the proof the whole lab is for.
+| Piece                                            | What it is                                                                        |
+| ------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `StorageConsumer`                                | the batch loop; takes its Kafka client, store and dead-letter sender as arguments |
+| `KafkaConsumerLike`, `StoreLike`, `RawPublisher` | small interfaces (Protocols), so tests use fakes and no broker                    |
+| `HeartbeatStore`                                 | the only code that knows SQL                                                      |
+| `_next_offsets`                                  | a dict of `(topic, partition)` to the highest offset seen: O(B) for B messages    |
+| `BatchResult`                                    | a frozen dataclass: stored, duplicates, dead-lettered, messages                   |
 
-**Before you start tomorrow**
+**Cost.** Per batch of B messages: O(B) time and space to decode and group, one SQL statement, one commit. The `event_id` primary key makes the duplicate check O(log N) per row. Retrying holds the batch in memory and stops polling, so it must stay under Kafka's `max.poll.interval.ms` (5 minutes by default) or the group removes the consumer. Fine for this drill, and a real deployment would pause the partitions instead.
+
+**The tests** (`test_consumer.py`, `test_heartbeat_store_sql.py`): fakes write into one shared call log, so the tests assert _order_: `["store", "commit"]`, and `dlq-flush` before `commit`. Twelve mutations were tried (commit before store, retry forever, no dead-letter confirmation, bookmark off by one, ignored broker errors, asynchronous commit, auto-commit, dead letters to the same rack, no duplicate count, no `ON CONFLICT`, no primary key, no `REVOKE`). Eleven were caught. The `REVOKE` survived because Postgres already denies a table nobody was granted. It stays as a written statement of intent, and the test proves the outcome (`app_user` cannot read the table).
+
+## Step 8: the drill (on your machine)
+
+Needs three terminal tabs in the repo, plus the cluster running (`just kube-kafka-status`).
 
 ```sh
-git switch feat/lab-06-durable-fanout
 git pull
-just kube-prereqs
-just kube-kafka-status   # Kafka should be Ready (if the Mac slept, give it a minute)
 just db-up
-just migrate
+just migrate            # applies 0005_heartbeats.sql
 ```
 
-If `kube-kafka-status` says the cluster is gone (Colima was restarted), run `just kube-up` then `just kube-kafka-up`.
+**Tab A.** Start the clerk and leave it running:
 
-**What to read first (10 minutes, optional).** Why the offset is committed after the write, and what "at-least-once" means: the consumer-group and delivery-semantics pages in the Kafka documentation. Nothing to install.
+```sh
+just storage-consumer
+```
+
+It reads the 15 heartbeats already on the rack (a new group starts from the beginning) and prints `stored 15, duplicates 0, dead-lettered 0 (of 15)`.
+
+**Tab B.** Check the count and that every ticket is distinct:
+
+```sh
+just heartbeat-count
+```
+
+**Replay the same run.** The simulator derives its ticket numbers from the trace id, so the same trace sends the same tickets. Use the trace id the first run printed:
+
+```sh
+uv run python -m labapi.gateway --trace trc_bf55f43e4a2e4215 --tags 3 --beats 5
+```
+
+Tab A should print `stored 0, duplicates 15`, and `just heartbeat-count` still says 15.
+
+**The outage.** Stop the database, keep sending, bring it back:
+
+```sh
+just db-down
+just gateway-sim
+just db-up
+just heartbeat-count
+```
+
+While Postgres is down, Tab A stays quiet, because it is retrying and has not moved the bookmark. After `just db-up` it should print `stored 15` and the count should be 30 with 30 distinct ids. Nothing lost, nothing doubled.
 
 ## After that, in this order (unchanged from the plan)
 
