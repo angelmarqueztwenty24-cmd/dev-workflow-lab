@@ -144,6 +144,11 @@ notifier *args:
 delivery-requeue channel:
     uv run python -m labapi.notifier --requeue {{channel}}
 
+# Raise an alarm for each tag that stopped sending heartbeats (needs Kafka and Postgres up)
+# Example: just monitor --silence 30 --interval 10
+monitor *args:
+    uv run python -m labapi.monitor {{args}}
+
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)

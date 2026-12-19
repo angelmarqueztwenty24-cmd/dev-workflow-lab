@@ -129,3 +129,14 @@ def test_if_the_broker_does_not_confirm_the_alarm_is_tried_again_next_check() ->
     publisher.fail = False
     second = m.run_once(NOW + timedelta(seconds=10))
     assert second.raised == 1
+
+
+def test_a_recovered_tag_is_forgotten_so_memory_cannot_grow_without_limit() -> None:
+    reader = FakeReader([silent("tag-1"), silent("tag-2")], [silent("tag-2")], [])
+    m = monitor(reader, FakePublisher())
+    m.run_once(NOW)
+    assert m.remembered_outages == 2
+    m.run_once(NOW + timedelta(seconds=10))
+    assert m.remembered_outages == 1
+    m.run_once(NOW + timedelta(seconds=20))
+    assert m.remembered_outages == 0
