@@ -32,6 +32,7 @@ Decision record: `docs/adr/0010-local-kubernetes-and-the-durable-log.md`. The br
 | 8    | the drill, run live: replay and stop-Postgres (results below)                                  |           | `760fb1b` | 292          |
 | 9    | alarms: one pending delivery per channel, keyed by alarm and channel                           | `892672d` | `c35d636` | 307          |
 | 10   | channel workers: rate limit, timeout, circuit breaker, leased claims                           | `da56618` | `f1e5a74` | 338          |
+| 11   | heartbeat monitor: silence becomes one alarm per outage                                        | `044572e` | `0555121` | 358          |
 
 **Why step 6 exists.** A Kafka client connects to a bootstrap address, then reconnects to whatever address the broker _advertises_. `kubectl port-forward` cannot help, because the broker advertises a name only the cluster can resolve. So three files name the same door and a test fails if they drift: `infra/ports.env` (`LAB_PORT_KAFKA=47181`), `infra/k8s/kind-config.yaml` (host 47181 to NodePort 30081) and `infra/k8s/kafka/kafka.yaml` (the broker advertises `127.0.0.1:47181`). Changing a port mapping needs a new cluster: `just kube-down` then `just kube-up`.
 
@@ -211,11 +212,47 @@ just delivery-requeue sms
 
 It puts that channel's `failed` rows back in the queue with a fresh attempt count and prints how many (`requeued 4 failed sms deliveries` on the live run). Then `just delivery-count` shows all 24 rows `sent`: 8 each for email, push and sms. Step 10's commits: red `da56618`, green `f1e5a74`, requeue red `9f1533e`.
 
+## Step 11: silence becomes an alarm
+
+**The idea.** A heartbeat that never arrives triggers nothing by itself, because there is no event to react to. So the monitor asks every few seconds: _which tags have not been heard from since the cutoff?_ and publishes an `Alarm` for each onto the `alarms` topic. Steps 9 and 10 do the rest, so this step closes the loop from a quiet sensor to a delivered message.
+
+- **Query** (`HeartbeatReader.silent_since`): `SELECT DISTINCT ON (tenant_id, tag_id) ... ORDER BY tenant_id, tag_id, sent_at DESC`, then keep those whose newest beat is older than the cutoff. It uses the `(tenant_id, tag_id, sent_at DESC)` index from migration 0005, which was built for exactly this question. A tag with an old beat and a recent one is not quiet; the same tag name in two tenants is two tags.
+- **One alarm per outage.** The alarm's id is a `uuid5` of tenant, tag and the **time of the tag's last heartbeat**. Checking again during the same outage gives the same id, and an outage after the tag spoke again gives a new one. The monitor also remembers what it raised, so it does not publish every interval, and forgets a tag once it recovers so memory cannot grow without limit.
+- **If the broker does not confirm,** nothing is remembered, so the next check tries again.
+- **Cost per check:** O(T log N) for T tags and N stored heartbeats, plus one alarm per newly silent tag.
+- **Known limits.** It uses the gateway's `sent_at`, so a gateway with a wrong clock looks quiet or alive wrongly (receive time would be more robust, and needs its own index). And a tag that has never sent a heartbeat is unknown to the monitor: to catch that you need a registry of expected tags.
+
+**Mutations.** Ten tried, nine caught on the first pass. The survivor (remember outages forever) gave the same alarms but leaked memory, so the count of remembered outages is now exposed and tested. All caught.
+
+**On your machine.** Three tabs in the repo, plus the cluster and Postgres running:
+
+```sh
+git pull
+just alarm-consumer          # tab A: alarms into pending deliveries
+just notifier                # tab B: sends them (simulated providers)
+just monitor --silence 30 --interval 10   # tab C
+```
+
+Your database still holds heartbeats from the earlier drills, all older than 30 seconds, so the monitor finds tag-1, tag-2 and tag-3 quiet at once. Tab C should print `3 silent, 3 new alarms, 0 already raised`, then on the next check `3 silent, 0 new alarms, 3 already raised`. Tab A prints `stored 3`, and tab B sends them: `[email] sent 3`, `[push] sent 3`, `[sms] sent 3`. Then:
+
+```sh
+just delivery-count
+```
+
+shows 11 rows per channel (the 8 from step 10 plus 3 new), all `sent`.
+
+For the second outage, run the storage consumer in a fourth tab (`just storage-consumer`) so new heartbeats are stored, then:
+
+```sh
+just gateway-sim
+```
+
+The tags are alive again. About 70 seconds later (the last beat is stamped 40 seconds ahead, plus the 30-second threshold) tab C raises three **new** alarms, because the last heartbeat is new. The first outage's alarms are not raised again.
+
 ## After that, in this order (unchanged from the plan)
 
 | Step | What                                                                                                |
 | ---- | --------------------------------------------------------------------------------------------------- |
-| 11   | heartbeat monitor: silence longer than N seconds becomes an alarm                                   |
 | 12   | KEDA scaling on consumer lag (never more replicas than partitions), and a Testcontainers Kafka test |
 
 Capacity rule used for sizing (Little's law): in-flight work = arrival rate x time per item. It tells you how many partitions and workers a given load needs before you pay for them.
