@@ -31,6 +31,7 @@ Decision record: `docs/adr/0010-local-kubernetes-and-the-durable-log.md`. The br
 | 7    | the storage consumer: store, then commit; retry a down database; dead-letter bad messages      | `c60a5d8` | `d105768` | 292          |
 | 8    | the drill, run live: replay and stop-Postgres (results below)                                  |           | `760fb1b` | 292          |
 | 9    | alarms: one pending delivery per channel, keyed by alarm and channel                           | `892672d` | `c35d636` | 307          |
+| 10   | channel workers: rate limit, timeout, circuit breaker, leased claims                           | `da56618` | `f1e5a74` | 338          |
 
 **Why step 6 exists.** A Kafka client connects to a bootstrap address, then reconnects to whatever address the broker _advertises_. `kubectl port-forward` cannot help, because the broker advertises a name only the cluster can resolve. So three files name the same door and a test fails if they drift: `infra/ports.env` (`LAB_PORT_KAFKA=47181`), `infra/k8s/kind-config.yaml` (host 47181 to NodePort 30081) and `infra/k8s/kafka/kafka.yaml` (the broker advertises `127.0.0.1:47181`). Changing a port mapping needs a new cluster: `just kube-down` then `just kube-up`.
 
@@ -162,13 +163,50 @@ just delivery-count
 
 Expect `stored 2, duplicates 0` in Tab A, and three rows in `delivery-count`: email, push and sms, each `pending` with `n = 2` and `alarms = 2`. Send the exact same command again and Tab A should print `stored 0, duplicates 2` with the table unchanged.
 
+## Step 10: one counter per channel
+
+**The idea.** Pending rows are promises. A worker per channel (`sms`, `email`, `push`) claims due rows, calls the provider, and records the outcome. Each counter is independent, so a hung SMS provider never delays email.
+
+- **Rate limiter** (`aiolimiter.AsyncLimiter`): a steady pace per channel, so a provider's limit is never exceeded.
+- **Timeout** (`asyncio.timeout`): a send that takes too long is cut off and counts as a failure.
+- **Circuit breaker** (`CircuitBreaker`): after N failures in a row the counter closes (no claims at all) for a cooldown. Then it allows one trial send: success closes it, failure closes it again for a full cooldown. Rows left in a half-processed batch are handed back without using up an attempt.
+- **Retry with backoff** (`backoff_s`): 2, 4, 8, 16 seconds and so on, capped at 300. After `max_attempts` the delivery is marked `failed` for good.
+- **The claim is a lease** (migration `0007_delivery_lease.sql`): `next_attempt_at` is moved into the future when a worker claims a row, so no other worker can take it. A crash mid-send lets the lease run out and the row becomes due again. The same column is the retry timer. The query is `FOR UPDATE SKIP LOCKED`, so two workers claiming at once get different rows.
+- **Why the send is outside the transaction:** a slow provider must not hold a row lock or a connection. The price is that a crash between "provider accepted it" and "row marked sent" sends twice. The provider call carries the key `alarm_id:channel` (`Delivery.idempotency_key`) so a provider that supports idempotency keys drops the repeat.
+- **Guards on every outcome update** (`AND status = 'pending'`): a late report can never undo a finished delivery.
+
+**Cost.** Per batch of B deliveries: B sends, one claim statement, B small updates. The partial index on `(channel, next_attempt_at) WHERE status = 'pending'` keeps the claim small however many delivered rows exist. Concurrency inside one channel is 1, so the rate limit is exact. Go wider with more processes.
+
+**Mutations.** Thirteen tried on the first pass, three survived and exposed real gaps: a breaker whose half-open rule was redundant, a lock race test that did not actually overlap, and a guard that only one of three outcome updates tested. All three were closed, with two sibling mutations added. Every mutation is now caught.
+
+**On your machine** (the providers are simulated; real ones plug in as a `Sender`):
+
+```sh
+git pull
+just migrate            # applies 0007_delivery_lease.sql
+just notifier --fail sms=1.0
+```
+
+Leave `just alarm-consumer` running in another tab. The first round shows `[email] sent 2` and `[push] sent 2` (the two alarms from step 9) and `[sms] sent 0, retried 2`. In a third tab send six more alarms:
+
+```sh
+uv run python -m labapi.gateway --tags 1 --beats 1 --alarms 6 --trace trc_alarm_demo_two
+```
+
+Email and push send all six. SMS fails three times in a row, so you should see `[sms] breaker OPEN, skipping` and the rest handed back untouched. Then:
+
+```sh
+just delivery-count
+```
+
+shows `email sent 8`, `push sent 8` and `sms pending 8`. Stop the notifier with Ctrl-C and start it again **without** `--fail`: after the cooldown and backoff the SMS rows go out, and `delivery-count` shows `sms sent 8`.
+
 ## After that, in this order (unchanged from the plan)
 
-| Step | What                                                                                                         |
-| ---- | ------------------------------------------------------------------------------------------------------------ |
-| 10   | per-channel workers: `aiolimiter`, a timeout and a circuit breaker, so one slow channel never blocks another |
-| 11   | heartbeat monitor: silence longer than N seconds becomes an alarm                                            |
-| 12   | KEDA scaling on consumer lag (never more replicas than partitions), and a Testcontainers Kafka test          |
+| Step | What                                                                                                |
+| ---- | --------------------------------------------------------------------------------------------------- |
+| 11   | heartbeat monitor: silence longer than N seconds becomes an alarm                                   |
+| 12   | KEDA scaling on consumer lag (never more replicas than partitions), and a Testcontainers Kafka test |
 
 Capacity rule used for sizing (Little's law): in-flight work = arrival rate x time per item. It tells you how many partitions and workers a given load needs before you pay for them.
 
