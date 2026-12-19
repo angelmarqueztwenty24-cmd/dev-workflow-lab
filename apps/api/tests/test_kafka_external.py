@@ -162,3 +162,8 @@ def test_there_is_a_recipe_for_the_alarm_consumer_and_the_delivery_count() -> No
     )
     count = " ".join(recipe_lines("delivery-count"))
     assert "alarm_deliveries" in count and ";" not in count
+
+
+@needs_just
+def test_there_is_a_recipe_for_the_notifier() -> None:
+    assert any("labapi.notifier" in line for line in recipe_lines("notifier"))
