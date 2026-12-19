@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 from labapi.config import Settings
-from labapi.events import Heartbeat, new_trace_id
+from labapi.events import Alarm, Heartbeat, new_trace_id
 from labapi.stream import DeliveryError, Publisher, make_publisher
 
 MAX_TAGS = 100
@@ -52,6 +52,24 @@ def simulate(
     return events
 
 
+def simulate_alarms(*, tenant_id: str, count: int, start: datetime, trace_id: str) -> list[Alarm]:
+    """`count` critical alarms, all about tag-1. Same inputs give the same ids (see simulate)."""
+    if not 1 <= count <= MAX_BEATS:
+        raise ValueError(f"count must be 1..{MAX_BEATS}")
+    return [
+        Alarm(
+            event_id=uuid5(NAMESPACE_URL, f"{trace_id}/{tenant_id}/alarm/{number}"),
+            trace_id=trace_id,
+            tenant_id=tenant_id,
+            tag_id="tag-1",
+            severity="critical",
+            message=f"simulated alarm {number}",
+            raised_at=start + timedelta(seconds=number),
+        )
+        for number in range(count)
+    ]
+
+
 def main(
     argv: Sequence[str] | None = None,
     make: Callable[[str], Publisher] = make_publisher,
@@ -61,6 +79,7 @@ def main(
     parser.add_argument("--tags", type=int, default=3)
     parser.add_argument("--beats", type=int, default=5)
     parser.add_argument("--interval", type=float, default=10.0, help="seconds between beats")
+    parser.add_argument("--alarms", type=int, default=0, help="also raise this many alarms")
     parser.add_argument("--trace", default=None, help="trace id (default: a new one)")
     parser.add_argument("--bootstrap", default=Settings().kafka_bootstrap)
     args = parser.parse_args(argv)
@@ -75,14 +94,24 @@ def main(
             interval_s=args.interval,
             trace_id=trace_id,
         )
+        alarms = (
+            simulate_alarms(
+                tenant_id=args.tenant, count=args.alarms, start=datetime.now(UTC), trace_id=trace_id
+            )
+            if args.alarms
+            else []
+        )
         publisher = make(args.bootstrap)
         for event in events:
             publisher.publish(event)
-        delivered = publisher.flush(timeout=30)
+        for alarm in alarms:
+            publisher.publish(alarm)
+        publisher.flush(timeout=30)
     except (ValueError, DeliveryError) as error:
         print(f"gateway-sim failed: {error}", file=sys.stderr)
         return 1
-    print(f"published {delivered} heartbeats to {args.bootstrap} (trace {trace_id})")
+    extra = f" and {len(alarms)} alarms" if alarms else ""
+    print(f"published {len(events)} heartbeats{extra} to {args.bootstrap} (trace {trace_id})")
     return 0
 
 

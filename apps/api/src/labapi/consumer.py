@@ -26,7 +26,7 @@ from confluent_kafka import TopicPartition
 
 from labapi.config import Settings
 from labapi.db_admin import admin_url
-from labapi.events import HEARTBEATS_TOPIC, Heartbeat, decode
+from labapi.events import ALARMS_TOPIC, HEARTBEATS_TOPIC, Alarm, Heartbeat, decode
 
 
 class StoreUnavailable(RuntimeError):
@@ -44,7 +44,9 @@ class KafkaConsumerLike(Protocol):
 
 
 class StoreLike(Protocol):
-    def insert(self, events: list[Heartbeat]) -> int: ...
+    """Writes a batch idempotently and returns how many events were new."""
+
+    def insert(self, events: list[Any]) -> int: ...
 
 
 class RawPublisher(Protocol):
@@ -114,6 +116,7 @@ class StorageConsumer:
         store: StoreLike,
         dead_letters: RawPublisher,
         *,
+        event_type: type[Heartbeat] | type[Alarm] = Heartbeat,
         batch_size: int = 100,
         poll_timeout_s: float = 1.0,
         retries: int = 8,
@@ -123,6 +126,7 @@ class StorageConsumer:
         self._consumer = consumer
         self._store = store
         self._dead = dead_letters
+        self._event_type = event_type
         self._batch_size = batch_size
         self._poll_timeout_s = poll_timeout_s
         self._retries = retries
@@ -137,7 +141,7 @@ class StorageConsumer:
             if message.error() is not None:
                 raise BrokerError(str(message.error()))
 
-        rows: list[Heartbeat] = []
+        rows: list[Any] = []
         dead = 0
         for message in messages:
             reason = None
@@ -146,10 +150,13 @@ class StorageConsumer:
             except ValueError as error:
                 reason = f"not a valid event: {str(error).splitlines()[0][:200]}"
             else:
-                if isinstance(event, Heartbeat):
+                if isinstance(event, self._event_type):
                     rows.append(event)
                 else:
-                    reason = f"unexpected kind '{event.kind}' on the heartbeats topic"
+                    reason = (
+                        f"unexpected kind '{event.kind}' on {message.topic()}, "
+                        f"expected '{self._event_type.model_fields['kind'].default}'"
+                    )
             if reason is not None:
                 self._dead_letter(message, reason)
                 dead += 1
@@ -165,7 +172,7 @@ class StorageConsumer:
             messages=len(messages),
         )
 
-    def _store_with_retry(self, rows: list[Heartbeat]) -> int:
+    def _store_with_retry(self, rows: list[Any]) -> int:
         for attempt in range(self._retries + 1):
             try:
                 return self._store.insert(rows)
@@ -205,19 +212,37 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from labapi.stream import make_publisher
 
-    parser = argparse.ArgumentParser(description="Store heartbeats from Kafka in Postgres.")
+    parser = argparse.ArgumentParser(description="Move events from Kafka into Postgres.")
     parser.add_argument("--bootstrap", default=Settings().kafka_bootstrap)
-    parser.add_argument("--group", default="storage")
+    parser.add_argument(
+        "--kind",
+        choices=("heartbeats", "alarms"),
+        default="heartbeats",
+        help="heartbeats: store them. alarms: write one pending delivery per channel.",
+    )
+    parser.add_argument("--group", default=None, help="default: storage, or notifier for alarms")
     parser.add_argument("--batch-size", type=int, default=100)
     args = parser.parse_args(argv)
+    group = args.group or ("notifier" if args.kind == "alarms" else "storage")
 
-    kafka = Consumer(consumer_config(args.bootstrap, args.group))
-    kafka.subscribe([HEARTBEATS_TOPIC])
+    topic: str
+    event_type: type[Heartbeat] | type[Alarm]
+    store: StoreLike
+    if args.kind == "alarms":
+        from labapi.alarms import AlarmDeliveryStore
+
+        topic, event_type, store = ALARMS_TOPIC, Alarm, AlarmDeliveryStore(admin_url())
+    else:
+        topic, event_type, store = HEARTBEATS_TOPIC, Heartbeat, HeartbeatStore(admin_url())
+
+    kafka = Consumer(consumer_config(args.bootstrap, group))
+    kafka.subscribe([topic])
     worker = StorageConsumer(
         # The client's `commit` is overloaded; we only use the keyword form in KafkaConsumerLike.
         cast(KafkaConsumerLike, kafka),
-        HeartbeatStore(admin_url()),
+        store,
         make_publisher(args.bootstrap),
+        event_type=event_type,
         batch_size=args.batch_size,
     )
     stopping = False
@@ -228,7 +253,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
-    print(f"storage consumer: group={args.group} bootstrap={args.bootstrap}", flush=True)
+    print(f"consumer: {topic} group={group} bootstrap={args.bootstrap}", flush=True)
     try:
         while not stopping:
             try:

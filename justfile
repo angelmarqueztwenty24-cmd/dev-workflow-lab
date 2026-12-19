@@ -126,6 +126,14 @@ storage-consumer:
 heartbeat-count:
     {{compose}} exec -T postgres psql -U postgres -d labdb -c "select count(*) as rows, count(distinct event_id) as distinct_ids from heartbeat_events"
 
+# Run the alarm consumer: Kafka alarms into pending deliveries, one per channel
+alarm-consumer:
+    uv run python -m labapi.consumer --kind alarms
+
+# Show the delivery rows per channel and status
+delivery-count:
+    {{compose}} exec -T postgres psql -U postgres -d labdb -c "select channel, status, count(*) as n, count(distinct alarm_id) as alarms from alarm_deliveries group by channel, status order by channel"
+
 # --- Lab 02: identity provider ------------------------------------------------
 
 # Start Keycloak with the lab realm (heavy: a JVM; first start downloads the image)
