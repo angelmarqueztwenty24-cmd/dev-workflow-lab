@@ -116,7 +116,7 @@ class StorageConsumer:
         *,
         batch_size: int = 100,
         poll_timeout_s: float = 1.0,
-        retries: int = 5,
+        retries: int = 8,
         backoff_s: float = 0.5,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:

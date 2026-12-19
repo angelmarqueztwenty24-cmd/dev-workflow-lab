@@ -55,7 +55,7 @@ To run `kubectl` by hand against this cluster: `KUBECONFIG=.kube/config kubectl 
 
 1. `consume` up to 100 messages. A broker error is raised, never skipped.
 2. Decode each one. A message that is not a valid event, or is an alarm on the heartbeat rack, goes to **lost and found** (`heartbeats-dlq`) as a JSON envelope: reason, original topic, partition, offset and the original bytes in base64. The broker must confirm those before step 4.
-3. Store the valid ones with one statement: `INSERT ... SELECT unnest(...) ON CONFLICT (event_id) DO NOTHING`. While Postgres is unreachable, retry with doubling waits (0.5 s, 1 s, 2 s, ... capped at 30 s). After the limit it raises, and nothing is committed.
+3. Store the valid ones with one statement: `INSERT ... SELECT unnest(...) ON CONFLICT (event_id) DO NOTHING`. While Postgres is unreachable, retry with doubling waits (0.5 s, 1 s, 2 s, ... capped at 30 s; eight retries is about 90 seconds). After the limit it raises, the command exits, and nothing is committed: restarting it picks up from the old bookmark.
 4. Commit the bookmark, waiting for the broker's answer: one past the highest offset of each partition.
 
 | Piece                                            | What it is                                                                        |
