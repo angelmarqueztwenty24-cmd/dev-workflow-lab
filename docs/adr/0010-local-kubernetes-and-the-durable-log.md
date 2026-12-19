@@ -35,3 +35,18 @@ Lab 06 builds a durable fan-out pipeline: events enter a log, and independent co
 With the old `lab` cluster already running, `just kube-up` created the control plane and then waited four minutes for the worker's kubelet, which never became healthy, and `kind` deleted both nodes. The cause was the Colima VM's `fs.inotify.max_user_instances`, 128 by default, which two clusters exhaust. Raising it to 1024 fixed it, and the second attempt took 37 seconds.
 
 `just kube-up` now runs `just kube-prereqs` first (`labapi.kube`), which reads the limit from the VM and, below 512, stops with the exact command to run. To keep the setting across VM restarts, add to the Colima configuration (`colima start --edit`) a `provision` entry that runs `sysctl -w fs.inotify.max_user_instances=1024` in system mode. Editing that global file also protects other projects on the same VM, so it is the author's choice, not something this repo does for them.
+
+## Addendum: reaching Kafka from the host
+
+Python on the host needs a listener that advertises an address the host can reach. A client
+connects to the bootstrap address, then to the address the broker advertises, so
+`kubectl port-forward` does not work (the broker advertises an in-cluster name). Decision: a
+second `nodeport` listener on the broker, advertising `127.0.0.1:47181`, with kind mapping
+host 47181 to NodePort 30081 on loopback only. The port is registered in `infra/ports.env`
+(`LAB_PORT_KAFKA`) and three tests fail if the registry, the kind config and the listener
+disagree. The listener has no TLS and no authentication: it exists only on the loopback
+interface of a development laptop. Anything shared would need TLS and SASL first.
+
+Alternative not taken: run the gateway and consumers as pods. It needs no extra port, but
+every code change would need an image build and a load into the cluster, which slows a
+hands-on lab. It becomes the right choice when the services are deployed rather than developed.
