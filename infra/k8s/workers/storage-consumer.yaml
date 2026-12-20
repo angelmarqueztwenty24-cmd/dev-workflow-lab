@@ -1,0 +1,53 @@
+# The storage clerk: reads `heartbeats` from Kafka and writes them to Postgres.
+# One replica for now. KEDA (the next step) adds more when the queue grows, never more than
+# the topic's 3 partitions, because a partition is read by one consumer of a group at a time.
+#
+# Dev-only credentials, the same throwaway ones as infra/docker/compose.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storage-consumer
+  namespace: workers
+  labels:
+    app: storage-consumer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: storage-consumer
+  template:
+    metadata:
+      labels:
+        app: storage-consumer
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: consumer
+          image: dwl-labapi:dev
+          # kind has no registry: `just kube-load-image` copies the image onto the nodes.
+          imagePullPolicy: Never
+          args:
+            - labapi.consumer
+            - --kind
+            - heartbeats
+            - --bootstrap
+            - lab-kafka-bootstrap.kafka.svc:9092
+          env:
+            # Postgres by the alias `just kube-db-link` gives it on kind's private network.
+            - name: LAB_DATABASE_ADMIN_URL
+              value: postgresql://postgres:postgres@lab-postgres:5432/labdb
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 256Mi

@@ -107,6 +107,20 @@ kube-db-link:
 kube-db-check: kube-load-image
     kubectl --context kind-dwl run db-check --rm -i --restart=Never --image=dwl-labapi:dev --image-pull-policy=Never --env=LAB_DATABASE_ADMIN_URL=postgresql://postgres:postgres@lab-postgres:5432/labdb --command -- python -c "print(__import__('psycopg').connect(__import__('os').environ['LAB_DATABASE_ADMIN_URL']).execute('select count(*) from heartbeat_events').fetchone())"
 
+# Run the storage consumer in the cluster (needs kube-kafka-up and db-up)
+kube-workers-up: kube-db-link kube-load-image
+    kubectl --context kind-dwl apply -f infra/k8s/workers/
+    kubectl --context kind-dwl -n workers rollout restart deployment/storage-consumer
+    kubectl --context kind-dwl -n workers rollout status deployment/storage-consumer --timeout=120s
+
+# Show the worker pods
+kube-workers-status:
+    kubectl --context kind-dwl -n workers get deployments,pods -o wide
+
+# Stop the in-cluster workers
+kube-workers-down:
+    kubectl --context kind-dwl delete -f infra/k8s/workers/ --ignore-not-found
+
 # Delete this repo's cluster (only `dwl`, never anything else)
 kube-down:
     kind delete cluster --name dwl
