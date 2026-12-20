@@ -33,6 +33,8 @@ Decision record: `docs/adr/0010-local-kubernetes-and-the-durable-log.md`. The br
 | 9    | alarms: one pending delivery per channel, keyed by alarm and channel                           | `892672d` | `c35d636` | 307          |
 | 10   | channel workers: rate limit, timeout, circuit breaker, leased claims                           | `da56618` | `f1e5a74` | 338          |
 | 11   | heartbeat monitor: silence becomes one alarm per outage                                        | `044572e` | `0555121` | 358          |
+| 12a  | real-broker tests (`just test-integration`), skipped in `just ci`                              | `82e08d3` | `82e08d3` | 358          |
+| 12b  | worker image, pods reach Postgres, storage consumer Deployment, KEDA on consumer lag           | `801eece` | `28fd621` | 386          |
 
 **Why step 6 exists.** A Kafka client connects to a bootstrap address, then reconnects to whatever address the broker _advertises_. `kubectl port-forward` cannot help, because the broker advertises a name only the cluster can resolve. So three files name the same door and a test fails if they drift: `infra/ports.env` (`LAB_PORT_KAFKA=47181`), `infra/k8s/kind-config.yaml` (host 47181 to NodePort 30081) and `infra/k8s/kafka/kafka.yaml` (the broker advertises `127.0.0.1:47181`). Changing a port mapping needs a new cluster: `just kube-down` then `just kube-up`.
 
@@ -263,11 +265,55 @@ Needs `just kube-kafka-up` and `just db-up`. Each test creates its own topic (au
 
 Not necessary now: Testcontainers (a ~600 MB image and Docker socket setup) when you already run a real broker locally. Worth it only when CI must run these tests.
 
-## After that, in this order (unchanged from the plan)
+## Step 12b: the clerks move into the cluster, and KEDA hires more of them
 
-| Step | What                                                                                           |
-| ---- | ---------------------------------------------------------------------------------------------- |
-| 12b  | KEDA scaling on consumer lag (never more replicas than partitions), needs in-cluster consumers |
+Coat check: until now one clerk worked at your desk. Now the clerks live in the cloakroom (the cluster), and a supervisor (KEDA) watches the queue at the counter. When the line (the lag) grows past 50 coats per clerk, the supervisor calls in another clerk, up to one per rack section (partition). Never more, because two clerks cannot share one section.
+
+Five small steps, each checked alone:
+
+| Sub-step | What                                                                                    | Command                                       |
+| -------- | --------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 12b.1    | one non-root image for every labapi worker                                              | `just image-build`, `just kube-load-image`    |
+| 12b.2    | pods reach Postgres as `lab-postgres:5432` over kind's private network (loopback stays) | `just kube-db-link`, `just kube-db-check`     |
+| 12b.3    | the storage consumer as a locked-down Deployment, 1 replica                             | `just kube-workers-up`, `kube-workers-status` |
+| 12b.4    | KEDA (chart 2.21.0 from its own repo) and a ScaledObject on lag, 1 to 3 replicas        | `just kube-keda-up`, `kube-keda-status`       |
+| 12b.5    | the drill                                                                               | see below                                     |
+
+Rules the tests pin: pinned base images, non-root, read-only root filesystem, memory caps, in-cluster Kafka name (not the host door), and **max replicas equal to the partition count** (a test reads `topics.yaml`, so the two cannot drift).
+
+### The drill
+
+Stop any `just storage-consumer` on your Mac first. It shares the `storage` group, so it reads the burst before the cluster does and the drill shows nothing.
+
+```sh
+just kube-scaler-pause     # hold the consumer at 0 so the line builds up
+just gateway-burst         # 60000 heartbeats from 12 tags, so all three partitions get work
+just gateway-burst         # again: one clerk empties 60000 in under 15 s, faster than KEDA checks
+just kube-lag              # about 120000 in total, no consumer-id
+just kube-scaler-resume
+```
+
+Watch with `KUBECONFIG=.kube/config kubectl --context kind-dwl -n workers get hpa -w` in a second tab.
+
+What the live run showed:
+
+- A single burst of 60000 never scaled anything. One replica emptied it before the autoscaler's first check, and the HPA had no rescale events. That is the consumer being fast, not a scaling fault.
+- With 120000 queued the HPA read `150/50` (150 messages of lag per replica against a target of 50) and went from 1 to 3 replicas in about 30 seconds. The lag was gone by the next look, and scale-down waits 60 seconds (`stabilizationWindowSeconds`) so replicas do not flap.
+- Three tags hash onto only two partitions, which is why the burst uses 12.
+- KEDA deletes and recreates its HPA on every pause and resume, so the HPA's age resets.
+
+### Recovery path (apply changes as you go, and know how to undo them)
+
+| Problem                            | Recovery                                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| a bad worker deploy                | `KUBECONFIG=.kube/config kubectl --context kind-dwl -n workers rollout undo deployment/storage-consumer` |
+| a crash loop or a poison message   | the bookmark only moves after the write, and bad messages go to `<topic>-dlq`                            |
+| lost or duplicated writes          | replay from the Kafka log, `ON CONFLICT (event_id)` keeps rows unique                                    |
+| a provider outage burned retries   | `just delivery-requeue <channel>`                                                                        |
+| the scaler misbehaves              | `just kube-scaler-pause`, or `just kube-keda-down` (the Deployment keeps its size)                       |
+| the whole worker layer is in doubt | `just kube-workers-down`, then run `just storage-consumer` on your Mac                                   |
+
+Not done, on purpose: environment-variable kill switches (feature flags) per worker, and an age-based expiry for deliveries. Both are small follow-ups, not part of this lab.
 
 Capacity rule used for sizing (Little's law): in-flight work = arrival rate x time per item. It tells you how many partitions and workers a given load needs before you pay for them.
 
