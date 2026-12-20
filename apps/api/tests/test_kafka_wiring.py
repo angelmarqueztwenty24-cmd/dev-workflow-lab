@@ -115,3 +115,14 @@ def test_kafka_up_needs_the_cluster_to_exist_first() -> None:
     assert "kube-status" in [
         d["recipe"] for d in justfile()["recipes"]["kube-kafka-up"]["dependencies"]
     ]
+
+
+def test_real_broker_tests_run_on_request_and_never_in_ci() -> None:
+    """`just test-integration` opts in. `just test` (and so `just ci`) must not need a broker."""
+    lines = recipe_lines("test-integration")
+    assert any(
+        "LAB_INTEGRATION=1" in line and "test_kafka_integration.py" in line for line in lines
+    )
+    assert not any("LAB_INTEGRATION" in line for line in recipe_lines("test"))
+    tests = (ROOT / "apps" / "api" / "tests" / "test_kafka_integration.py").read_text()
+    assert 'os.environ.get("LAB_INTEGRATION") != "1"' in tests

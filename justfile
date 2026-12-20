@@ -210,6 +210,10 @@ test:
     pnpm -r --if-present test
     uv run pytest
 
+# Real-broker tests against the local Kafka (needs `just kube-kafka-up` and `just db-up`)
+test-integration:
+    LAB_INTEGRATION=1 uv run pytest apps/api/tests/test_kafka_integration.py -v
+
 # Type-check the TypeScript packages
 ts-check:
     pnpm -r --if-present typecheck

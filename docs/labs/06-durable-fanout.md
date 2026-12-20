@@ -249,11 +249,25 @@ just gateway-sim
 
 The tags are alive again. About 70 seconds later (the last beat is stamped 40 seconds ahead, plus the 30-second threshold) tab C raises three **new** alarms, because the last heartbeat is new. The first outage's alarms are not raised again.
 
+What the live run showed: the second outage added three new alarms per channel that carries `warning` (email 11 to 14, push 11 to 14, sms unchanged at 8), and the first outage was not raised twice.
+
+## Step 12a: real-broker tests
+
+The unit tests use a fake consumer, so they prove our logic but not Kafka's behaviour. Four tests now run against a real broker: the bookmark survives a restart (coat check: the ticket stub is kept at the counter, not in the clerk's pocket), an uncommitted batch comes back and is stored once, a new group replays everything with unique rows, and a poison message lands in `<topic>-dlq`.
+
+```sh
+just test-integration
+```
+
+Needs `just kube-kafka-up` and `just db-up`. Each test creates its own topic (auto-create is off on the broker) and consumer group and deletes the topic afterwards, so `heartbeats` and `alarms` are never touched. Rows go to the throwaway `labtest` database, not `labdb`. Plain `just test` and `just ci` skip them, so CI needs no broker. Set `LAB_KAFKA_BOOTSTRAP` to aim them at another broker, which is how a Testcontainers broker can be swapped in later if CI should run them.
+
+Not necessary now: Testcontainers (a ~600 MB image and Docker socket setup) when you already run a real broker locally. Worth it only when CI must run these tests.
+
 ## After that, in this order (unchanged from the plan)
 
-| Step | What                                                                                                |
-| ---- | --------------------------------------------------------------------------------------------------- |
-| 12   | KEDA scaling on consumer lag (never more replicas than partitions), and a Testcontainers Kafka test |
+| Step | What                                                                                           |
+| ---- | ---------------------------------------------------------------------------------------------- |
+| 12b  | KEDA scaling on consumer lag (never more replicas than partitions), needs in-cluster consumers |
 
 Capacity rule used for sizing (Little's law): in-flight work = arrival rate x time per item. It tells you how many partitions and workers a given load needs before you pay for them.
 
