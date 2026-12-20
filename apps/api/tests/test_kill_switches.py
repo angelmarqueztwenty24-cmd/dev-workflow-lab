@@ -80,7 +80,7 @@ def test_a_switched_off_monitor_checks_and_raises_nothing() -> None:
         reader,
         publisher,
         silence_s=30,
-        flags=FakeFlags("monitor.enabled"),  # type: ignore[arg-type]
+        flags=FakeFlags("monitor.enabled"),
     )
     result = m.run_once(NOW)
     assert result.paused and (result.silent, result.raised) == (0, 0)
@@ -91,7 +91,7 @@ def test_a_monitor_switched_back_on_still_raises_the_outage_it_missed() -> None:
     flags = FakeFlags("monitor.enabled")
     reader = FakeReader([silent()], [silent()])
     publisher = FakePublisher()
-    m = HeartbeatMonitor(reader, publisher, silence_s=30, flags=flags)  # type: ignore[arg-type]
+    m = HeartbeatMonitor(reader, publisher, silence_s=30, flags=flags)
     assert m.run_once(NOW).paused
     flags.off.clear()
     result = m.run_once(NOW + timedelta(seconds=10))

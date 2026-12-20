@@ -64,6 +64,11 @@ class WorkResult:
     failed: int
     released: int
     breaker_open: bool
+    paused: bool = False  # the channel's kill switch is off: nothing was claimed
+
+
+class FlagReader(Protocol):
+    def enabled(self, key: str) -> bool: ...
 
 
 class Sender(Protocol):
@@ -126,8 +131,10 @@ class ChannelWorker:
         max_attempts: int,
         batch_size: int,
         lease_s: float,
+        flags: FlagReader | None = None,
     ) -> None:
         self.channel = channel
+        self.flags = flags
         self._repo = repo
         self._sender = sender
         self._limiter = limiter
@@ -138,6 +145,10 @@ class ChannelWorker:
         self._lease_s = lease_s
 
     async def run_once(self) -> WorkResult:
+        if self.flags is not None and not self.flags.enabled(f"channel.{self.channel}.enabled"):
+            # Switched off: claim nothing. Rows stay pending and due, so switching back on
+            # works through the line. Nothing is failed or retried while the counter is closed.
+            return WorkResult(0, 0, 0, 0, breaker_open=False, paused=True)
         if not self.breaker.allow():
             return WorkResult(0, 0, 0, 0, breaker_open=True)  # claim nothing: rows stay due
         batch = await asyncio.to_thread(
@@ -274,6 +285,9 @@ def _parse_failures(items: Sequence[str]) -> dict[str, float]:
 
 
 async def _run(args: argparse.Namespace) -> int:
+    from labapi.flags import configure_flags
+
+    flags = configure_flags()
     repo = PgDeliveryRepo(admin_url())
     failures = _parse_failures(args.fail)
     workers = [
@@ -289,6 +303,7 @@ async def _run(args: argparse.Namespace) -> int:
             max_attempts=args.max_attempts,
             batch_size=args.batch_size,
             lease_s=60,
+            flags=flags,
         )
         for channel in CHANNELS
     ]
@@ -298,6 +313,7 @@ async def _run(args: argparse.Namespace) -> int:
         loop.add_signal_handler(signum, stopping.set)
     print(f"notifier: channels={','.join(CHANNELS)} failures={failures}", flush=True)
     was_open: dict[str, bool] = {channel: False for channel in CHANNELS}
+    was_paused: dict[str, bool] = {channel: False for channel in CHANNELS}
     while not stopping.is_set():
         try:
             results = await asyncio.gather(*(w.run_once() for w in workers))
@@ -313,6 +329,14 @@ async def _run(args: argparse.Namespace) -> int:
                     f"failed {result.failed}, handed back {result.released}",
                     flush=True,
                 )
+            if result.paused != was_paused[worker.channel]:
+                was_paused[worker.channel] = result.paused
+                note = (
+                    f"PAUSED by flag channel.{worker.channel}.enabled"
+                    if result.paused
+                    else "resumed"
+                )
+                print(f"[{worker.channel}] {note}", flush=True)
             if result.breaker_open != was_open[worker.channel]:
                 was_open[worker.channel] = result.breaker_open
                 state = "OPEN, skipping" if result.breaker_open else "closed again"
