@@ -11,9 +11,9 @@ import shutil
 from pathlib import Path
 
 import pytest
+from labapi.alarms import CHANNELS
 from labapi.flagfile import DEFAULT_FILE, KNOWN_FLAGS, main, read, set_flag
 from labapi.flags import configure_flags
-from labapi.notifier import CHANNELS
 from labapi.testing import ROOT
 from openfeature import api
 from test_k8s_wiring import recipe_lines
@@ -91,3 +91,13 @@ def test_the_workers_start_with_the_flag_file_and_there_are_recipes_for_it() -> 
         assert f"LAB_FLAGS_FILE={DEFAULT_FILE}" in body
     assert any("labapi.flagfile list" in line for line in recipe_lines("flag-list"))
     assert any("labapi.flagfile set" in line for line in recipe_lines("flag-set"))
+
+
+def test_init_creates_the_file_once_and_never_overwrites_a_switch(tmp_path: Path) -> None:
+    from labapi.flagfile import init
+
+    path = tmp_path / "sub" / "flags.json"
+    assert init(path) is True and all(read(path).values())
+    set_flag(path, "channel.sms.enabled", False)
+    assert init(path) is False
+    assert read(path)["channel.sms.enabled"] is False
