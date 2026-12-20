@@ -1,0 +1,28 @@
+# The local Kubernetes cluster for Lab 06 (kind, running inside Colima).
+#
+# Create it with `just kube-up`. The cluster is named `dwl` (dev-workflow-lab) on purpose:
+# another project on this machine already has a kind cluster named `lab`, and `kubectl` may be
+# pointing at it. Every command in this repo names its cluster (`--context kind-dwl`).
+#
+# Sized for a Colima VM of 4 CPUs and 8 GiB that also runs this repo's Postgres and Keycloak:
+# one control plane and ONE worker. Add a second worker only after raising the VM
+# (`colima stop` then `colima start --cpu 6 --memory 12`).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      # One door from the host into the cluster: NodePort 30080 appears on 127.0.0.1:47180.
+      # Loopback only, and inside this repo's 47100-47199 block (see infra/ports.env).
+      - containerPort: 30080
+        hostPort: 47180
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      # The door for Kafka clients on your Mac: NodePort 30081 (the broker's, see
+      # infra/k8s/kafka/kafka.yaml) appears on 127.0.0.1:47181. Changing a port mapping needs
+      # a new cluster: `just kube-down` then `just kube-up`.
+      - containerPort: 30081
+        hostPort: 47181
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+  - role: worker

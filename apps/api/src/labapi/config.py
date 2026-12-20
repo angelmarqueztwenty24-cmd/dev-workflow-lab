@@ -13,8 +13,14 @@ DEFAULT_DATABASE_URL = "postgresql://app_user:app_user@127.0.0.1:47102/labdb"
 DEFAULT_OIDC_ISSUER = "http://127.0.0.1:47103/realms/lab"
 
 
+# The loopback door into the local Kafka (infra/ports.env, infra/k8s/kind-config.yaml).
+DEFAULT_KAFKA_BOOTSTRAP = "127.0.0.1:47181"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LAB_", extra="ignore")
+
+    kafka_bootstrap: str = DEFAULT_KAFKA_BOOTSTRAP
 
     # The API connects as app_user, a role that is subject to row-level security.
     database_url: str = DEFAULT_DATABASE_URL

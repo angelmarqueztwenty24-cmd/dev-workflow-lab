@@ -54,16 +54,18 @@ def text(path: Path) -> str:
     return path.read_text()
 
 
-def test_the_registry_names_five_services_inside_the_block(registry: dict[str, int]) -> None:
+def test_the_registry_names_seven_services_inside_the_block(registry: dict[str, int]) -> None:
     assert set(registry) == {
         "LAB_PORT_API",
         "LAB_PORT_PG",
         "LAB_PORT_IDP",
         "LAB_PORT_BFF",
         "LAB_PORT_WEB",
+        "LAB_PORT_KUBE_HTTP",
+        "LAB_PORT_KAFKA",
     }
     assert all(port in BLOCK for port in registry.values())
-    assert len(set(registry.values())) == 5
+    assert len(set(registry.values())) == 7
 
 
 def test_the_bff_defaults_use_the_registered_ports(registry: dict[str, int]) -> None:
