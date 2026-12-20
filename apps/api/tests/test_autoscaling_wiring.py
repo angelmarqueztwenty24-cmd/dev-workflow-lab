@@ -69,6 +69,8 @@ def test_keda_is_installed_from_a_pinned_chart_then_the_scaler_is_applied() -> N
     apply = next(i for i, line in enumerate(lines) if "apply -f infra/k8s/autoscaling/" in line)
     assert helm < apply, "the CRDs come with the chart, so it must be installed first"
     assert re.search(r"--version \d+\.\d+\.\d+", lines[helm])
+    # The chart repo, not ghcr.io: an old `docker login ghcr.io` token makes ghcr answer 403.
+    assert "--repo https://kedacore.github.io/charts" in lines[helm]
     assert "--kube-context kind-dwl" in lines[helm]
     assert "--values infra/k8s/keda-values.yaml" in lines[helm]
 

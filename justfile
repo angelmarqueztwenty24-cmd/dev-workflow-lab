@@ -123,7 +123,7 @@ kube-workers-down:
 
 # Install KEDA (pinned chart) and scale the storage consumer on Kafka lag
 kube-keda-up:
-    helm upgrade --install keda oci://ghcr.io/kedacore/charts/keda --version 2.21.0 --kube-context kind-dwl --namespace keda --create-namespace --values infra/k8s/keda-values.yaml --wait --timeout 5m
+    helm upgrade --install keda keda --repo https://kedacore.github.io/charts --version 2.21.0 --kube-context kind-dwl --namespace keda --create-namespace --values infra/k8s/keda-values.yaml --wait --timeout 5m
     kubectl --context kind-dwl apply -f infra/k8s/autoscaling/
 
 # Show the scaler and the worker pods
