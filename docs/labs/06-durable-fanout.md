@@ -233,13 +233,13 @@ just notifier                # tab B: sends them (simulated providers)
 just monitor --silence 30 --interval 10   # tab C
 ```
 
-Your database still holds heartbeats from the earlier drills, all older than 30 seconds, so the monitor finds tag-1, tag-2 and tag-3 quiet at once. Tab C should print `3 silent, 3 new alarms, 0 already raised`, then on the next check `3 silent, 0 new alarms, 3 already raised`. Tab A prints `stored 3`, and tab B sends them: `[email] sent 3`, `[push] sent 3`, `[sms] sent 3`. Then:
+Your database still holds heartbeats from the earlier drills, all older than 30 seconds, so the monitor finds tag-1, tag-2 and tag-3 quiet at once. Tab C should print `3 silent, 3 new alarms, 0 already raised`, then on the next check `3 silent, 0 new alarms, 3 already raised`. Tab A prints `stored 3`, and tab B sends them: `[email] sent 3` and `[push] sent 3`. Then:
 
 ```sh
 just delivery-count
 ```
 
-shows 11 rows per channel (the 8 from step 10 plus 3 new), all `sent`.
+shows email 11, push 11 and sms 8, all `sent`. The monitor raises `warning` alarms by default, and `warning` is routed to email and push only (`critical` also reaches sms), so the three new alarms add no SMS rows. Start the monitor with `--severity critical` to see SMS carry them too.
 
 For the second outage, run the storage consumer in a fourth tab (`just storage-consumer`) so new heartbeats are stored, then:
 
