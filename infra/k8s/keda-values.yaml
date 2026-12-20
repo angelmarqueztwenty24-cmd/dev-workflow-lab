@@ -1,0 +1,21 @@
+# Values for the KEDA chart (pinned in the justfile: `kube-keda-up`).
+# Three small pods. Sized for the 8 GiB Colima VM (ADR 0010).
+resources:
+  operator:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  metricServer:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  webhooks:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      memory: 128Mi

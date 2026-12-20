@@ -121,6 +121,32 @@ kube-workers-status:
 kube-workers-down:
     kubectl --context kind-dwl delete -f infra/k8s/workers/ --ignore-not-found
 
+# Install KEDA (pinned chart) and scale the storage consumer on Kafka lag
+kube-keda-up:
+    helm upgrade --install keda oci://ghcr.io/kedacore/charts/keda --version 2.21.0 --kube-context kind-dwl --namespace keda --create-namespace --values infra/k8s/keda-values.yaml --wait --timeout 5m
+    kubectl --context kind-dwl apply -f infra/k8s/autoscaling/
+
+# Show the scaler and the worker pods
+kube-keda-status:
+    kubectl --context kind-dwl -n workers get scaledobject,hpa,pods
+
+# Remove the scaler and KEDA (the worker Deployment stays at its current size)
+kube-keda-down:
+    kubectl --context kind-dwl delete -f infra/k8s/autoscaling/ --ignore-not-found
+    helm uninstall keda --kube-context kind-dwl --namespace keda
+
+# Drill: hold the consumer at 0 replicas so a burst builds up as lag
+kube-scaler-pause:
+    kubectl --context kind-dwl -n workers annotate scaledobject/storage-consumer autoscaling.keda.sh/paused-replicas=0 --overwrite
+
+# Drill: let KEDA scale again
+kube-scaler-resume:
+    kubectl --context kind-dwl -n workers annotate scaledobject/storage-consumer autoscaling.keda.sh/paused-replicas-
+
+# How far behind is the storage group? (LAG per partition, asked of the broker itself)
+kube-lag:
+    kubectl --context kind-dwl -n kafka exec lab-dual-role-0 -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group storage
+
 # Delete this repo's cluster (only `dwl`, never anything else)
 kube-down:
     kind delete cluster --name dwl
@@ -147,6 +173,10 @@ kube-kafka-down:
 # Send simulated gateway heartbeats into Kafka (needs `just kube-kafka-up`)
 gateway-sim:
     uv run python -m labapi.gateway --tenant acme --tags 3 --beats 5
+
+# 600 heartbeats from 12 tags, so every partition gets work (three tags only reach two)
+gateway-burst:
+    uv run python -m labapi.gateway --tenant acme --tags 12 --beats 50
 
 # Run the storage consumer: Kafka heartbeats into Postgres (Ctrl-C stops it after the batch)
 storage-consumer:

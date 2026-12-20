@@ -1,0 +1,31 @@
+# Scale the storage clerks on how far behind they are (consumer lag), not on CPU.
+# Lag is the number of messages written to a partition but not yet committed by the group.
+# One more replica per 50 messages of lag, between 1 and 3. Three is the number of partitions
+# of `heartbeats` (infra/k8s/kafka/topics.yaml): a fourth consumer in the group would be idle.
+# A test keeps the two numbers equal.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: storage-consumer
+  namespace: workers
+spec:
+  scaleTargetRef:
+    name: storage-consumer
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  pollingInterval: 10
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          # Wait a minute of low lag before removing a replica, so a short pause between
+          # bursts does not make replicas come and go.
+          stabilizationWindowSeconds: 60
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: lab-kafka-bootstrap.kafka.svc:9092
+        consumerGroup: storage
+        topic: heartbeats
+        lagThreshold: "50"
+        offsetResetPolicy: earliest
