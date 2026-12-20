@@ -99,6 +99,14 @@ image-build: engine
 kube-load-image: image-build
     kind load docker-image dwl-labapi:dev --name dwl
 
+# Let pods reach Postgres as lab-postgres:5432 (Postgres stays loopback-only on the host)
+kube-db-link:
+    scripts/kube-db-link.sh
+
+# Prove a pod in the cluster can log in to Postgres (a throwaway pod, deleted afterwards)
+kube-db-check: kube-load-image
+    kubectl --context kind-dwl run db-check --rm -i --restart=Never --image=dwl-labapi:dev --image-pull-policy=Never --env=LAB_DATABASE_ADMIN_URL=postgresql://postgres:postgres@lab-postgres:5432/labdb --command -- python -c "print(__import__('psycopg').connect(__import__('os').environ['LAB_DATABASE_ADMIN_URL']).execute('select count(*) from heartbeat_events').fetchone())"
+
 # Delete this repo's cluster (only `dwl`, never anything else)
 kube-down:
     kind delete cluster --name dwl
