@@ -91,6 +91,14 @@ kube-up: engine kube-prereqs
     kind create cluster --name dwl --config infra/k8s/kind-config.yaml
     kubectl --context kind-dwl wait --for=condition=Ready nodes --all --timeout=180s
 
+# Build the worker image (one image, the command picks the worker)
+image-build: engine
+    docker build -t dwl-labapi:dev .
+
+# Copy the worker image into this repo's cluster `dwl` (kind has no registry to pull from)
+kube-load-image: image-build
+    kind load docker-image dwl-labapi:dev --name dwl
+
 # Delete this repo's cluster (only `dwl`, never anything else)
 kube-down:
     kind delete cluster --name dwl

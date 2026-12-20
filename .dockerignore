@@ -1,0 +1,16 @@
+# Keep local state, caches and anything secret out of the build context.
+.git
+.venv
+node_modules
+**/node_modules
+.kube
+.lab
+.env
+**/.env
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+apps/web
+apps/bff
+docs
