@@ -174,9 +174,10 @@ kube-kafka-down:
 gateway-sim:
     uv run python -m labapi.gateway --tenant acme --tags 3 --beats 5
 
-# 600 heartbeats from 12 tags, so every partition gets work (three tags only reach two)
+# 60000 heartbeats from 12 tags (three tags only reach two partitions, twelve reach all three).
+# --interval 0 stamps them all "now", so they do not look like beats from the future.
 gateway-burst:
-    uv run python -m labapi.gateway --tenant acme --tags 12 --beats 50
+    uv run python -m labapi.gateway --tenant acme --tags 12 --beats 5000 --interval 0
 
 # Run the storage consumer: Kafka heartbeats into Postgres (Ctrl-C stops it after the batch)
 storage-consumer:

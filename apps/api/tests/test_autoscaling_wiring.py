@@ -86,3 +86,4 @@ def test_the_burst_spreads_over_every_partition() -> None:
     """Keys are tenant:tag. Three tags hash onto two partitions, so the burst uses 12."""
     burst = "\n".join(recipe_lines("gateway-burst"))
     assert "--tags 12" in burst
+    assert "--interval 0" in burst  # otherwise later beats are stamped minutes in the future

@@ -13,7 +13,6 @@ spec:
     name: storage-consumer
   minReplicaCount: 1
   maxReplicaCount: 3
-  pollingInterval: 10
   advanced:
     horizontalPodAutoscalerConfig:
       behavior:
