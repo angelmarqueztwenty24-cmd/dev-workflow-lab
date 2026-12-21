@@ -65,6 +65,7 @@ class WorkResult:
     released: int
     breaker_open: bool
     paused: bool = False  # the channel's kill switch is off: nothing was claimed
+    expired: int = 0  # deliveries that got too old to be worth sending
 
 
 class FlagReader(Protocol):
@@ -81,6 +82,7 @@ class DeliveryRepo(Protocol):
     def retry(self, delivery: Delivery, error: str, delay_s: float) -> None: ...
     def fail(self, delivery: Delivery, error: str) -> None: ...
     def release(self, deliveries: list[Delivery]) -> None: ...
+    def expire_stale(self, channel: str, max_age_s: float) -> int: ...
 
 
 class CircuitBreaker:
@@ -132,9 +134,11 @@ class ChannelWorker:
         batch_size: int,
         lease_s: float,
         flags: FlagReader | None = None,
+        max_age_s: float | None = None,
     ) -> None:
         self.channel = channel
         self.flags = flags
+        self.max_age_s = max_age_s
         self._repo = repo
         self._sender = sender
         self._limiter = limiter
@@ -149,8 +153,12 @@ class ChannelWorker:
             # Switched off: claim nothing. Rows stay pending and due, so switching back on
             # works through the line. Nothing is failed or retried while the counter is closed.
             return WorkResult(0, 0, 0, 0, breaker_open=False, paused=True)
+        expired = 0
+        if self.max_age_s is not None:
+            expired = await asyncio.to_thread(self._repo.expire_stale, self.channel, self.max_age_s)
         if not self.breaker.allow():
-            return WorkResult(0, 0, 0, 0, breaker_open=True)  # claim nothing: rows stay due
+            # claim nothing: rows stay due
+            return WorkResult(0, 0, 0, 0, breaker_open=True, expired=expired)
         batch = await asyncio.to_thread(
             self._repo.claim, self.channel, self._batch_size, self._lease_s
         )
@@ -179,7 +187,7 @@ class ChannelWorker:
                 self.breaker.record_success()
                 await asyncio.to_thread(self._repo.mark_sent, delivery)
                 sent += 1
-        return WorkResult(sent, retried, failed, released, breaker_open=False)
+        return WorkResult(sent, retried, failed, released, breaker_open=False, expired=expired)
 
 
 class PgDeliveryRepo:
@@ -240,6 +248,18 @@ class PgDeliveryRepo:
             "UPDATE alarm_deliveries SET status = 'pending', attempts = 0, last_error = NULL, "
             "next_attempt_at = now() WHERE status = 'failed' AND channel = %s RETURNING alarm_id",
             (channel,),
+        )
+        return len(rows)
+
+    def expire_stale(self, channel: str, max_age_s: float) -> int:
+        """Mark this channel's pending deliveries older than `max_age_s` as expired.
+        Age counts from when the delivery was created, not from the last attempt."""
+        rows = self._execute(
+            "UPDATE alarm_deliveries SET status = 'expired', "
+            "last_error = 'expired: older than ' || %s::text || ' s without being delivered' "
+            "WHERE channel = %s AND status = 'pending' "
+            "AND created_at < now() - make_interval(secs => %s::float8) RETURNING alarm_id",
+            (int(max_age_s), channel, max_age_s),
         )
         return len(rows)
 
@@ -304,6 +324,7 @@ async def _run(args: argparse.Namespace) -> int:
             batch_size=args.batch_size,
             lease_s=60,
             flags=flags,
+            max_age_s=args.max_age,
         )
         for channel in CHANNELS
     ]
@@ -322,13 +343,6 @@ async def _run(args: argparse.Namespace) -> int:
             return 1
         busy = False
         for worker, result in zip(workers, results, strict=True):
-            if result.sent or result.retried or result.failed or result.released:
-                busy = True
-                print(
-                    f"[{worker.channel}] sent {result.sent}, retried {result.retried}, "
-                    f"failed {result.failed}, handed back {result.released}",
-                    flush=True,
-                )
             if result.paused != was_paused[worker.channel]:
                 was_paused[worker.channel] = result.paused
                 note = (
@@ -337,6 +351,20 @@ async def _run(args: argparse.Namespace) -> int:
                     else "resumed"
                 )
                 print(f"[{worker.channel}] {note}", flush=True)
+            if result.expired:
+                busy = True
+                print(
+                    f"[{worker.channel}] expired {result.expired} (older than "
+                    f"{args.max_age:g} s, not sent late)",
+                    flush=True,
+                )
+            if result.sent or result.retried or result.failed or result.released:
+                busy = True
+                print(
+                    f"[{worker.channel}] sent {result.sent}, retried {result.retried}, "
+                    f"failed {result.failed}, handed back {result.released}",
+                    flush=True,
+                )
             if result.breaker_open != was_open[worker.channel]:
                 was_open[worker.channel] = result.breaker_open
                 state = "OPEN, skipping" if result.breaker_open else "closed again"
@@ -363,7 +391,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--timeout", type=float, default=2.0, help="seconds before a send is cut off"
     )
-    parser.add_argument("--max-attempts", type=int, default=4)
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=12,
+        help="a guard against a delivery that can never work. Age, not attempts, ends an outage.",
+    )
+    parser.add_argument(
+        "--max-age",
+        type=float,
+        default=900.0,
+        help="seconds after which a still-pending delivery expires instead of being sent late",
+    )
     parser.add_argument("--batch-size", type=int, default=10)
     parser.add_argument("--breaker-threshold", type=int, default=3)
     parser.add_argument("--cooldown", type=float, default=20.0, help="seconds a breaker stays open")

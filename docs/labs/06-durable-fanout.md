@@ -368,6 +368,45 @@ just flag-set channel.sms.enabled on
 
 Tab B prints `[sms] resumed` and sends the waiting rows. `just delivery-count` then shows no pending SMS.
 
+What the live run showed: with `channel.sms.enabled` off, the notifier printed `[sms] PAUSED by flag channel.sms.enabled` within seconds, four new alarms were sent by email and push and stayed `pending` for SMS (`just delivery-count`), and switching the flag back on sent the four waiting rows. Run the drill only after the alarm consumer has written the rows (wait about 15 seconds after publishing). A count taken straight after publishing shows nothing new and looks like a failed pause.
+
+## Follow-up B: expiry by age
+
+Coat check: a coat left for a week is not handed to the next person, it goes to the back room. An SMS about a problem from three hours ago is noise. During the SMS outage in step 10, the old rule (give up after 4 attempts) burned rows in a few minutes and left an operator to requeue them by hand. Now the age decides.
+
+- `--max-age` (default 900 seconds): a delivery still `pending` when it is that old becomes `expired`, with the reason in `last_error`, instead of being sent late. Age counts from when the delivery row was created, not from the last attempt.
+- `--max-attempts` now defaults to 12 and is only a guard against a delivery that can never work. Age ends an outage, attempts do not.
+- A channel switched off by its kill switch expires nothing while it is closed. When it reopens, the rows that went stale in the meantime are expired, not sent.
+- `expired` is a visible end state like `failed`: the row stays. It is not requeued by `just delivery-requeue`, which only touches `failed` rows, because resending stale alarms is what expiry exists to prevent.
+
+Trade-off to know about: one age for every severity. A critical alarm 20 minutes late may matter more than an info one. Per-severity ages are a small follow-up if you want them.
+
+Migration `0008_delivery_expiry.sql` allows the new status. Apply it with `just migrate`.
+
+### The drill
+
+```sh
+just migrate
+```
+
+Stop the notifier, then raise alarms while only the alarm consumer runs, so the rows are created and nothing sends them:
+
+```sh
+uv run python -m labapi.gateway --tags 1 --beats 1 --alarms 3
+```
+
+Age them on purpose, then start the notifier with a short limit:
+
+```sh
+just psql -c "update alarm_deliveries set created_at = now() - interval '2 hours' where status = 'pending'"
+```
+
+```sh
+just notifier --max-age 60
+```
+
+The notifier prints `[email] expired 3`, `[push] expired 3` and `[sms] expired 3`. `just delivery-count` then shows an `expired` row per channel and no pending rows.
+
 Capacity rule used for sizing (Little's law): in-flight work = arrival rate x time per item. It tells you how many partitions and workers a given load needs before you pay for them.
 
 Stretch, only if it earns its place: MQTT between the sensors and the gateway (QoS 0/1/2 are MQTT delivery levels), and Redpanda as a lighter Kafka-compatible broker. Neither is on the main path.
