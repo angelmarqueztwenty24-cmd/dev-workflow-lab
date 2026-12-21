@@ -407,6 +407,8 @@ just notifier --max-age 60
 
 The notifier prints `[email] expired 3`, `[push] expired 3` and `[sms] expired 3`. `just delivery-count` then shows an `expired` row per channel and no pending rows.
 
+What the live run showed: with nine pending rows backdated by 2 hours, the notifier printed `[sms] expired 3`, `[email] expired 3` and `[push] expired 3` (older than 60 s, not sent late), and `just delivery-count` showed `expired` 3 per channel with the `sent` counts unchanged. Restart the notifier without `--max-age 60` afterwards, so it goes back to the 15-minute default.
+
 Capacity rule used for sizing (Little's law): in-flight work = arrival rate x time per item. It tells you how many partitions and workers a given load needs before you pay for them.
 
 Stretch, only if it earns its place: MQTT between the sensors and the gateway (QoS 0/1/2 are MQTT delivery levels), and Redpanda as a lighter Kafka-compatible broker. Neither is on the main path.
