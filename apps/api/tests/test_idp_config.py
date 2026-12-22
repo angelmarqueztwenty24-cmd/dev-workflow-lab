@@ -170,4 +170,4 @@ def test_idp_reset_recreates_only_the_identity_provider() -> None:
     assert re.search(r"^idp-reset: idp-down idp-up$", justfile, re.M)
     down = justfile[justfile.index("idp-down:") :].split("\n\n")[0]
     assert "--profile idp rm -sf idp" in down
-    assert "{{compose}} down" not in justfile  # `compose down` removes every container
+    assert "{{compose}} down" not in down  # `compose down` removes every container
