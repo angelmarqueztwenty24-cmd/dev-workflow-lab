@@ -197,18 +197,30 @@ delivery-count:
 
 # Run the channel workers (sms, email, push) against simulated providers
 # Try: just notifier --fail sms=1.0   (sms breaker opens, email and push carry on)
-notifier *args:
-    uv run python -m labapi.notifier {{args}}
+notifier *args: flag-init
+    LAB_FLAGS_FILE=.lab/flags.json uv run python -m labapi.notifier {{args}}
 
 # Put one channel's failed deliveries back in the queue (after its provider is fixed)
 # Example: just delivery-requeue sms
 delivery-requeue channel:
     uv run python -m labapi.notifier --requeue {{channel}}
 
+# Create the kill-switch file (everything on) if it is missing. State lives in .lab/, not in git.
+flag-init:
+    uv run python -m labapi.flagfile init > /dev/null
+
+# Show the kill switches: channel.sms.enabled, channel.email.enabled, channel.push.enabled, monitor.enabled
+flag-list: flag-init
+    uv run python -m labapi.flagfile list
+
+# Flip one: just flag-set channel.sms.enabled off   (running workers notice within about 5 s)
+flag-set key state: flag-init
+    uv run python -m labapi.flagfile set {{key}} {{state}}
+
 # Raise an alarm for each tag that stopped sending heartbeats (needs Kafka and Postgres up)
 # Example: just monitor --silence 30 --interval 10
-monitor *args:
-    uv run python -m labapi.monitor {{args}}
+monitor *args: flag-init
+    LAB_FLAGS_FILE=.lab/flags.json uv run python -m labapi.monitor {{args}}
 
 # --- Lab 02: identity provider ------------------------------------------------
 

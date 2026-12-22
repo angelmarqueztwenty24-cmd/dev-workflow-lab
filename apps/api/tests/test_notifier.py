@@ -81,6 +81,9 @@ class FakeRepo:
     def release(self, ds: list[Delivery]) -> None:
         self.released.extend(ds)
 
+    def expire_stale(self, channel: str, max_age_s: float) -> int:
+        return 0
+
 
 class OkSender:
     def __init__(self) -> None:

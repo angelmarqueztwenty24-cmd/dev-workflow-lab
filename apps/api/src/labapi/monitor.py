@@ -49,6 +49,11 @@ class MonitorResult:
     silent: int
     raised: int
     suppressed: int
+    paused: bool = False  # the monitor.enabled kill switch is off: nothing was checked
+
+
+class FlagReader(Protocol):
+    def enabled(self, key: str) -> bool: ...
 
 
 class SilenceReader(Protocol):
@@ -110,7 +115,9 @@ class HeartbeatMonitor:
         *,
         silence_s: float,
         severity: Severity = "warning",
+        flags: FlagReader | None = None,
     ) -> None:
+        self._flags = flags
         self._reader = reader
         self._publisher = publisher
         self._silence = timedelta(seconds=silence_s)
@@ -123,6 +130,10 @@ class HeartbeatMonitor:
         return len(self._raised)
 
     def run_once(self, now: datetime) -> MonitorResult:
+        if self._flags is not None and not self._flags.enabled("monitor.enabled"):
+            # Switched off: look at nothing, raise nothing, remember nothing. An outage that
+            # is still going on when it is switched back on is raised then.
+            return MonitorResult(silent=0, raised=0, suppressed=0, paused=True)
         silent = self._reader.silent_since(now - self._silence)
         alarms = [silence_alarm(tag, now, self._severity) for tag in silent]
         new = [alarm for alarm in alarms if alarm.event_id not in self._raised]
@@ -146,16 +157,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--once", action="store_true", help="check once and exit")
     args = parser.parse_args(argv)
 
+    from labapi.flags import configure_flags
+
     monitor = HeartbeatMonitor(
         HeartbeatReader(admin_url()),
         make_publisher(args.bootstrap),
         silence_s=args.silence,
         severity=args.severity,
+        flags=configure_flags(),
     )
     stopping = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     print(f"monitor: silence>{args.silence}s every {args.interval}s", flush=True)
+    was_paused = False
     while not stopping.is_set():
         try:
             result = monitor.run_once(datetime.now(UTC))
@@ -165,6 +180,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         except DeliveryError as error:
             print(f"alarm not confirmed by the broker, will retry: {error}", file=sys.stderr)
         else:
+            if result.paused != was_paused:
+                was_paused = result.paused
+                print(
+                    "monitor: PAUSED by flag monitor.enabled" if was_paused else "monitor: resumed",
+                    flush=True,
+                )
             if result.silent:
                 print(
                     f"{result.silent} silent, {result.raised} new alarms, "

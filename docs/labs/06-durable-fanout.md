@@ -315,6 +315,100 @@ What the live run showed:
 
 Not done, on purpose: environment-variable kill switches (feature flags) per worker, and an age-based expiry for deliveries. Both are small follow-ups, not part of this lab.
 
+## Follow-up A: kill switches (OpenFeature, a flag file)
+
+Coat check: a sign on a counter's door that says "closed". The people already in line stay in line, the other counters keep serving, and taking the sign down lets the counter work through the line. Nothing is failed or dropped while it is closed.
+
+OpenFeature is the vendor-neutral flag API. Worker code asks `enabled("channel.sms.enabled")` and does not know where the answer lives. Here it lives in a JSON file (`.lab/flags.json`, git-ignored, created by `just flag-init`) read by the `flagd` file provider, which re-reads it about every 5 seconds. In a cluster the same file would be a ConfigMap, so a flip is a `kubectl apply`, not a deploy. The notifier and monitor still run on your Mac, so the file is local for now.
+
+Rules the tests pin:
+
+- **Any problem means enabled.** A missing flag, a missing or broken file, a failing provider: all mean "on". A flag system that fails must never stop alarms by accident. Only an explicit `off` in a readable file turns something off.
+- **Only known flags can be set.** `channel.sms.enable` (a typo) is refused with the list of real names, because a kill switch that silently does nothing is the worst failure.
+- **Writes are atomic** (temporary file, then replace), so a worker never reads half a file.
+- **Off means stop taking new work.** The channel claims nothing, so its rows stay `pending` and due. The monitor, when off, checks nothing and remembers nothing, so an outage still going on when it is switched back on is raised then.
+- The provider loads in the background. Reading before it is ready returned the default, so a worker started with SMS off could send once. The code waits up to 3 seconds for it.
+
+| Flag                                                                   | What off does                                             |
+| ---------------------------------------------------------------------- | --------------------------------------------------------- |
+| `channel.sms.enabled`, `channel.email.enabled`, `channel.push.enabled` | that channel's worker claims nothing, its deliveries wait |
+| `monitor.enabled`                                                      | the heartbeat monitor skips its check                     |
+
+```sh
+just flag-list
+just flag-set channel.sms.enabled off
+just flag-set channel.sms.enabled on
+```
+
+The storage and alarm consumers have no switch on purpose: stopping ingestion is what a Kubernetes scale-to-zero or `just kube-scaler-pause` is for, and events wait safely in Kafka.
+
+### The drill
+
+Tab A: `just alarm-consumer`. Tab B: `just notifier`. Tab C:
+
+```sh
+just flag-set channel.sms.enabled off
+```
+
+Tab B prints `[sms] PAUSED by flag channel.sms.enabled` within a few seconds. Then raise four alarms:
+
+```sh
+uv run python -m labapi.gateway --tags 1 --beats 1 --alarms 4
+```
+
+```sh
+just delivery-count
+```
+
+SMS stays `pending` for these four while email and push are `sent`. Switch it back on:
+
+```sh
+just flag-set channel.sms.enabled on
+```
+
+Tab B prints `[sms] resumed` and sends the waiting rows. `just delivery-count` then shows no pending SMS.
+
+What the live run showed: with `channel.sms.enabled` off, the notifier printed `[sms] PAUSED by flag channel.sms.enabled` within seconds, four new alarms were sent by email and push and stayed `pending` for SMS (`just delivery-count`), and switching the flag back on sent the four waiting rows. Run the drill only after the alarm consumer has written the rows (wait about 15 seconds after publishing). A count taken straight after publishing shows nothing new and looks like a failed pause.
+
+## Follow-up B: expiry by age
+
+Coat check: a coat left for a week is not handed to the next person, it goes to the back room. An SMS about a problem from three hours ago is noise. During the SMS outage in step 10, the old rule (give up after 4 attempts) burned rows in a few minutes and left an operator to requeue them by hand. Now the age decides.
+
+- `--max-age` (default 900 seconds): a delivery still `pending` when it is that old becomes `expired`, with the reason in `last_error`, instead of being sent late. Age counts from when the delivery row was created, not from the last attempt.
+- `--max-attempts` now defaults to 12 and is only a guard against a delivery that can never work. Age ends an outage, attempts do not.
+- A channel switched off by its kill switch expires nothing while it is closed. When it reopens, the rows that went stale in the meantime are expired, not sent.
+- `expired` is a visible end state like `failed`: the row stays. It is not requeued by `just delivery-requeue`, which only touches `failed` rows, because resending stale alarms is what expiry exists to prevent.
+
+Trade-off to know about: one age for every severity. A critical alarm 20 minutes late may matter more than an info one. Per-severity ages are a small follow-up if you want them.
+
+Migration `0008_delivery_expiry.sql` allows the new status. Apply it with `just migrate`.
+
+### The drill
+
+```sh
+just migrate
+```
+
+Stop the notifier, then raise alarms while only the alarm consumer runs, so the rows are created and nothing sends them:
+
+```sh
+uv run python -m labapi.gateway --tags 1 --beats 1 --alarms 3
+```
+
+Age them on purpose, then start the notifier with a short limit:
+
+```sh
+just psql -c "update alarm_deliveries set created_at = now() - interval '2 hours' where status = 'pending'"
+```
+
+```sh
+just notifier --max-age 60
+```
+
+The notifier prints `[email] expired 3`, `[push] expired 3` and `[sms] expired 3`. `just delivery-count` then shows an `expired` row per channel and no pending rows.
+
+What the live run showed: with nine pending rows backdated by 2 hours, the notifier printed `[sms] expired 3`, `[email] expired 3` and `[push] expired 3` (older than 60 s, not sent late), and `just delivery-count` showed `expired` 3 per channel with the `sent` counts unchanged. Restart the notifier without `--max-age 60` afterwards, so it goes back to the 15-minute default.
+
 Capacity rule used for sizing (Little's law): in-flight work = arrival rate x time per item. It tells you how many partitions and workers a given load needs before you pay for them.
 
 Stretch, only if it earns its place: MQTT between the sensors and the gateway (QoS 0/1/2 are MQTT delivery levels), and Redpanda as a lighter Kafka-compatible broker. Neither is on the main path.
