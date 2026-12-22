@@ -161,3 +161,13 @@ def test_get_token_needs_a_username(fake_issuer: str) -> None:
     done = run_get_token(fake_issuer)
     assert done.returncode != 0
     assert "usage" in done.stderr
+
+
+def test_idp_reset_recreates_only_the_identity_provider() -> None:
+    """A container that points at a deleted Docker network cannot start. The fix is to remove
+    and recreate that one container. It must never touch Postgres or its data."""
+    justfile = (ROOT / "justfile").read_text()
+    assert re.search(r"^idp-reset: idp-down idp-up$", justfile, re.M)
+    down = justfile[justfile.index("idp-down:") :].split("\n\n")[0]
+    assert "--profile idp rm -sf idp" in down
+    assert "{{compose}} down" not in justfile  # `compose down` removes every container
