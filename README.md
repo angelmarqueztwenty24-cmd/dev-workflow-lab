@@ -13,8 +13,8 @@ A hands-on, turn-based learning repo. You clone it, work through one lab at a ti
 | 03   | Events and OLAP: transactional outbox, DuckDB warehouse               | done    | `lab-03`   |
 | 04   | Container engine pin, pnpm + Biome, TypeScript contracts, BFF         | done    | `lab-04`   |
 | 05   | Web console (Vite, React, shadcn/ui, TanStack Query, msw, Playwright) | done    | `lab-05`   |
-| 06   | Kafka and Kubernetes on Colima (KRaft, Strimzi, Helm), Terraform      | current |            |
-| 07   | Observability (OpenTelemetry) and the security pipeline               | planned |            |
+| 06   | Kafka and Kubernetes on Colima (KRaft, Strimzi, Helm), Terraform      | done    | `lab-06`   |
+| 07   | Observability (OpenTelemetry) and the security pipeline               | next    |            |
 | 08   | Tauri, browser extension, Go SSH                                      | planned |            |
 
 The numbers are a plan, not a promise. Ideas queued for later labs, each added only when it earns its place: gitleaks, osv-scanner, semgrep, trivy, checkov, syft, cosign, kubescape and kyverno (Lab 07, with the other pipeline work; gitleaks and osv-scanner need no infrastructure and could move earlier); a portable, git-excluded `.angel` agent file structure that asks and defers to the human (Cooperative Inverse Reinforcement Learning, Hadfield-Menell et al., NeurIPS 2016); Postgres, Redis, ARQ and Kafka kept ready for any Kubernetes; Clippy, golangci-lint and Ruff alongside Biome as those languages appear; a marimo notebook as the README for the FastAPI code; feature flags; sidecars; GraphQL only if several clients need aggregation; and a roadmap-and-drift agent skill that sets estimates, realigns when work drifts, and checks verify and harden steps.
