@@ -229,6 +229,10 @@ idp-up: engine
     {{compose}} --profile idp up -d idp
     bash scripts/wait-for-idp.sh
 
+# Recreate the identity provider. The fix for "network ... not found": a container made before
+# the compose network was recreated still points at the old one. Touches nothing but `idp`.
+idp-reset: idp-down idp-up
+
 # Stop and remove the identity provider container
 idp-down:
     {{compose}} --profile idp rm -sf idp
